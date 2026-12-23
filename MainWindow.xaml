@@ -1,0 +1,133 @@
+<Window x:Class="CliUsageWidget.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="CLI Usage Widget"
+        Width="332"
+        SizeToContent="Height"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="False"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="ClearType">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0"
+                            CornerRadius="0"
+                            GlassFrameThickness="-1"
+                            ResizeBorderThickness="0"/>
+    </shell:WindowChrome.WindowChrome>
+
+    <!-- Semi-transparent dark tint over native Windows 11 Acrylic backdrop -->
+    <Border x:Name="RootSurface"
+            Background="#BA11131A"
+            Padding="14,11,14,10">
+        <StackPanel>
+
+            <!-- Draggable Header -->
+            <Grid x:Name="HeaderBar"
+                  Background="Transparent"
+                  Cursor="SizeAll"
+                  MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown"
+                  Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- 3-Bar Brand Mark -->
+                <StackPanel Grid.Column="0"
+                            Orientation="Vertical"
+                            VerticalAlignment="Center"
+                            Margin="0,0,9,0">
+                    <Border Width="12" Height="2.5" CornerRadius="1.2" Background="#E08256" HorizontalAlignment="Left" Margin="0,0,0,2"/>
+                    <Border Width="15" Height="2.5" CornerRadius="1.2" Background="#10B981" HorizontalAlignment="Left" Margin="0,0,0,2"/>
+                    <Border Width="14" Height="2.5" CornerRadius="1.2" Background="#5B9BFF" HorizontalAlignment="Left"/>
+                </StackPanel>
+
+                <!-- Title -->
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="CLI Usage"
+                               FontFamily="Segoe UI Variable Display, Segoe UI"
+                               FontSize="13.5"
+                               FontWeight="SemiBold"
+                               Foreground="#F8FAFC"/>
+                </StackPanel>
+
+                <!-- Action Buttons -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="ModeToggleBtn"
+                            Style="{StaticResource PillToggleButton}"
+                            Content="Left"
+                            Margin="0,0,4,0"
+                            ToolTip="Toggle between % Remaining and % Used"
+                            Click="ModeToggleBtn_Click"/>
+
+                    <Button x:Name="RefreshBtn"
+                            Style="{StaticResource HeaderIconButton}"
+                            Content="&#xE72C;"
+                            ToolTip="Refresh now"
+                            Click="RefreshBtn_Click"/>
+
+                    <Button x:Name="PinBtn"
+                            Style="{StaticResource HeaderIconButton}"
+                            Content="&#xE718;"
+                            ToolTip="Pin mode: Float (click to cycle)"
+                            Click="PinBtn_Click"/>
+
+                    <Button x:Name="CollapseBtn"
+                            Style="{StaticResource HeaderIconButton}"
+                            Content="&#xE70E;"
+                            ToolTip="Collapse to compact strip"
+                            Click="CollapseBtn_Click"/>
+
+                    <Button x:Name="HideBtn"
+                            Style="{StaticResource HeaderIconButton}"
+                            Content="&#xE711;"
+                            ToolTip="Hide to system tray"
+                            Click="HideBtn_Click"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- Compact Collapsed Strip -->
+            <WrapPanel x:Name="CompactStrip"
+                       Visibility="Collapsed"
+                       Margin="0,0,0,4"/>
+
+            <!-- Main Provider Cards Container -->
+            <StackPanel x:Name="CardsHost"/>
+
+            <!-- Subtle Footer -->
+            <Grid x:Name="FooterBar" Margin="2,6,2,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock x:Name="StatusFooterText"
+                           Grid.Column="0"
+                           Text="Loading installed CLIs…"
+                           FontSize="10.5"
+                           Foreground="#828CA0"
+                           VerticalAlignment="Center"/>
+
+                <TextBlock x:Name="PinModeFooterText"
+                           Grid.Column="1"
+                           Text="Float"
+                           FontSize="10.5"
+                           Foreground="#828CA0"
+                           Cursor="Hand"
+                           ToolTip="Click to cycle pin mode (Float / On Top / Desktop)"
+                           MouseLeftButtonUp="PinModeFooterText_MouseLeftButtonUp"
+                           VerticalAlignment="Center"/>
+            </Grid>
+
+        </StackPanel>
+    </Border>
+</Window>
