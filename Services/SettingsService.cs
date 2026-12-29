@@ -19,6 +19,7 @@ public sealed class WidgetSettings
     public bool ShowUsedInsteadOfRemaining { get; set; }
     public bool IsCollapsed { get; set; }
     public int RefreshIntervalSeconds { get; set; } = 180;
+    public string ThemeId { get; set; } = Models.WidgetThemes.DefaultThemeId;
 }
 
 public static class SettingsService

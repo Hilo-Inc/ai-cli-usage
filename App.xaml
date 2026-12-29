@@ -3,9 +3,25 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
+        <!-- Dynamic theme brushes (updated at runtime by MainWindow.ApplyTheme) -->
+        <SolidColorBrush x:Key="ThemeIconFg" Color="#B4BDD0"/>
+        <SolidColorBrush x:Key="ThemeIconHoverBg" Color="#24FFFFFF"/>
+        <SolidColorBrush x:Key="ThemeIconPressedBg" Color="#36FFFFFF"/>
+        <SolidColorBrush x:Key="ThemeIconHoverFg" Color="#FFFFFFFF"/>
+
+        <SolidColorBrush x:Key="ThemePillBg" Color="#18FFFFFF"/>
+        <SolidColorBrush x:Key="ThemePillBorder" Color="#26FFFFFF"/>
+        <SolidColorBrush x:Key="ThemePillFg" Color="#CBD5E1"/>
+        <SolidColorBrush x:Key="ThemePillHoverBg" Color="#2AFFFFFF"/>
+        <SolidColorBrush x:Key="ThemePillPressedBg" Color="#38FFFFFF"/>
+
+        <SolidColorBrush x:Key="ThemeTooltipBg" Color="#F21A1D27"/>
+        <SolidColorBrush x:Key="ThemeTooltipFg" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="ThemeTooltipBorder" Color="#33FFFFFF"/>
+
         <Style x:Key="HeaderIconButton" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#B4BDD0"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemeIconFg}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Width" Value="26"/>
             <Setter Property="Height" Value="26"/>
@@ -24,11 +40,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF"/>
-                                <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeIconHoverBg}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource ThemeIconHoverFg}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#36FFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeIconPressedBg}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -37,9 +53,9 @@
         </Style>
 
         <Style x:Key="PillToggleButton" TargetType="Button">
-            <Setter Property="Background" Value="#18FFFFFF"/>
-            <Setter Property="Foreground" Value="#CBD5E1"/>
-            <Setter Property="BorderBrush" Value="#24FFFFFF"/>
+            <Setter Property="Background" Value="{DynamicResource ThemePillBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemePillFg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemePillBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="7,2"/>
             <Setter Property="Height" Value="22"/>
@@ -61,11 +77,48 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2AFFFFFF"/>
-                                <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemePillHoverBg}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource ThemeIconHoverFg}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#38FFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemePillPressedBg}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SettingsOptionButton" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource ThemePillBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemePillFg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemePillBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemePillHoverBg}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource ThemeIconHoverFg}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemePillPressedBg}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -74,9 +127,9 @@
         </Style>
 
         <Style TargetType="ToolTip">
-            <Setter Property="Background" Value="#F21A1D27"/>
-            <Setter Property="Foreground" Value="#F1F5F9"/>
-            <Setter Property="BorderBrush" Value="#33FFFFFF"/>
+            <Setter Property="Background" Value="{DynamicResource ThemeTooltipBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTooltipFg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeTooltipBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,7"/>
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>

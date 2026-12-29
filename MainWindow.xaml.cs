@@ -25,11 +25,13 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _countdownTimer;
 
     private WidgetSettings _settings;
+    private WidgetTheme _theme;
     private List<CliUsageReport> _latestReports = [];
     private Forms.NotifyIcon? _trayIcon;
     private IntPtr _hwnd;
     private bool _isRefreshing;
     private bool _isExiting;
+    private bool _isSettingsOpen;
     private DateTimeOffset? _lastRefreshedAt;
 
     // Tray menu items we keep in sync
@@ -40,6 +42,7 @@ public partial class MainWindow : Window
     private Forms.ToolStripMenuItem? _menuPinTop;
     private Forms.ToolStripMenuItem? _menuPinDesktop;
     private Dictionary<int, Forms.ToolStripMenuItem> _intervalMenuItems = [];
+    private Dictionary<string, Forms.ToolStripMenuItem> _themeMenuItems = [];
 
     public MainWindow()
     {
@@ -58,6 +61,7 @@ public partial class MainWindow : Window
         ];
 
         _settings = SettingsService.Load();
+        _theme = WidgetThemes.GetById(_settings.ThemeId);
 
         _refreshTimer = new DispatcherTimer
         {
@@ -102,6 +106,7 @@ public partial class MainWindow : Window
         {
             _hwnd = source.Handle;
             WindowInterop.ApplyWindows11AcrylicStyle(_hwnd);
+            WindowInterop.ApplyThemeChrome(_hwnd, _theme.IsDark, _theme.UseAcrylic, _theme.ToDwmBorderColorRef());
             source.AddHook(WndProc);
         }
 
@@ -121,7 +126,7 @@ public partial class MainWindow : Window
     {
         InitializeTrayIcon();
         RestoreWindowPosition();
-        ApplyUiStateFromSettings();
+        ApplyTheme(_theme, rerenderReports: false);
         RenderLoadingState();
 
         _refreshTimer.Start();
@@ -213,6 +218,30 @@ public partial class MainWindow : Window
         var refreshItem = new Forms.ToolStripMenuItem("Refresh Now");
         refreshItem.Click += (_, _) => Dispatcher.Invoke(async () => await RefreshAllAsync());
         menu.Items.Add(refreshItem);
+
+        var settingsItem = new Forms.ToolStripMenuItem("Settings & Themes…");
+        settingsItem.Click += (_, _) => Dispatcher.Invoke(() =>
+        {
+            RevealFromTray();
+            SetSettingsOpen(true);
+        });
+        menu.Items.Add(settingsItem);
+
+        // Theme submenu
+        var themeSub = new Forms.ToolStripMenuItem("Theme");
+        _themeMenuItems = new Dictionary<string, Forms.ToolStripMenuItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in WidgetThemes.All)
+        {
+            var themeId = t.Id;
+            var item = new Forms.ToolStripMenuItem(t.Name)
+            {
+                Checked = string.Equals(_theme.Id, themeId, StringComparison.OrdinalIgnoreCase)
+            };
+            item.Click += (_, _) => Dispatcher.Invoke(() => SetTheme(themeId));
+            _themeMenuItems[themeId] = item;
+            themeSub.DropDownItems.Add(item);
+        }
+        menu.Items.Add(themeSub);
 
         menu.Items.Add(new Forms.ToolStripSeparator());
 
@@ -351,6 +380,85 @@ public partial class MainWindow : Window
         {
             item.Checked = _settings.RefreshIntervalSeconds == sec;
         }
+        foreach (var (id, item) in _themeMenuItems)
+        {
+            item.Checked = string.Equals(_theme.Id, id, StringComparison.OrdinalIgnoreCase);
+        }
+        if (_menuAutoStart is not null)
+        {
+            _menuAutoStart.Checked = SettingsService.IsAutoStartEnabled();
+        }
+    }
+
+    private void SetTheme(string themeId)
+    {
+        var nextTheme = WidgetThemes.GetById(themeId);
+        _settings.ThemeId = nextTheme.Id;
+        SettingsService.Save(_settings);
+        ApplyTheme(nextTheme, rerenderReports: true);
+        SyncTrayMenuChecks();
+    }
+
+    private void ApplyTheme(WidgetTheme theme, bool rerenderReports)
+    {
+        _theme = theme;
+
+        var res = System.Windows.Application.Current.Resources;
+        res["ThemeIconFg"] = theme.CreateBrush(theme.IconForegroundHex);
+        res["ThemeIconHoverBg"] = theme.CreateBrush(theme.IconHoverBgHex);
+        res["ThemeIconPressedBg"] = theme.CreateBrush(theme.IconPressedBgHex);
+        res["ThemeIconHoverFg"] = theme.CreateBrush(theme.IconHoverFgHex);
+
+        res["ThemePillBg"] = theme.CreateBrush(theme.PillBackgroundHex);
+        res["ThemePillBorder"] = theme.CreateBrush(theme.PillBorderHex);
+        res["ThemePillFg"] = theme.CreateBrush(theme.PillForegroundHex);
+        res["ThemePillHoverBg"] = theme.CreateBrush(theme.PillHoverBgHex);
+        res["ThemePillPressedBg"] = theme.CreateBrush(theme.PillPressedBgHex);
+
+        res["ThemeTooltipBg"] = theme.CreateBrush(theme.TooltipBgHex);
+        res["ThemeTooltipFg"] = theme.CreateBrush(theme.TooltipFgHex);
+        res["ThemeTooltipBorder"] = theme.CreateBrush(theme.TooltipBorderHex);
+
+        RootSurface.Background = theme.CreateSurfaceBrush();
+        HeaderTitleText.Foreground = theme.CreateBrush(theme.TitleForegroundHex);
+        StatusFooterText.Foreground = theme.CreateBrush(theme.MutedTextHex);
+        SettingsThemesLabel.Foreground = theme.CreateBrush(theme.MutedTextHex);
+        SettingsPrefsCard.Background = theme.CreateBrush(theme.CardBackgroundHex);
+        SettingsPrefsCard.BorderBrush = theme.CreateBrush(theme.CardBorderHex);
+
+        if (_hwnd != IntPtr.Zero)
+        {
+            WindowInterop.ApplyThemeChrome(_hwnd, theme.IsDark, theme.UseAcrylic, theme.ToDwmBorderColorRef());
+        }
+
+        ApplyUiStateFromSettings();
+
+        if (rerenderReports)
+        {
+            if (_lastRefreshedAt.HasValue || _latestReports.Count > 0)
+            {
+                RenderReports();
+            }
+            else
+            {
+                RenderLoadingState();
+            }
+        }
+
+        if (_isSettingsOpen)
+        {
+            RenderSettingsPanel();
+        }
+    }
+
+    private void SetSettingsOpen(bool open)
+    {
+        _isSettingsOpen = open;
+        ApplyUiStateFromSettings();
+        if (_isSettingsOpen)
+        {
+            RenderSettingsPanel();
+        }
     }
 
     private void SetPinMode(WidgetPinMode mode)
@@ -360,6 +468,7 @@ public partial class MainWindow : Window
         ApplyPinMode();
         ApplyUiStateFromSettings();
         SyncTrayMenuChecks();
+        if (_isSettingsOpen) RenderSettingsPanel();
     }
 
     private void ApplyPinMode()
@@ -378,6 +487,7 @@ public partial class MainWindow : Window
         _refreshTimer.Interval = TimeSpan.FromSeconds(seconds);
         SyncTrayMenuChecks();
         UpdateFooterText();
+        if (_isSettingsOpen) RenderSettingsPanel();
     }
 
     private void ApplyUiStateFromSettings()
@@ -390,31 +500,45 @@ public partial class MainWindow : Window
         CollapseBtn.Content = _settings.IsCollapsed ? "\uE70D" : "\uE70E";
         CollapseBtn.ToolTip = _settings.IsCollapsed ? "Expand cards" : "Collapse to compact strip";
 
-        CompactStrip.Visibility = _settings.IsCollapsed ? Visibility.Visible : Visibility.Collapsed;
-        CardsHost.Visibility = _settings.IsCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        if (_isSettingsOpen)
+        {
+            SettingsPanel.Visibility = Visibility.Visible;
+            CompactStrip.Visibility = Visibility.Collapsed;
+            CardsHost.Visibility = Visibility.Collapsed;
+            SettingsBtn.Foreground = _theme.CreateBrush(_theme.AccentPrimaryHex);
+            SettingsBtn.ToolTip = "Close Settings";
+        }
+        else
+        {
+            SettingsPanel.Visibility = Visibility.Collapsed;
+            CompactStrip.Visibility = _settings.IsCollapsed ? Visibility.Visible : Visibility.Collapsed;
+            CardsHost.Visibility = _settings.IsCollapsed ? Visibility.Collapsed : Visibility.Visible;
+            SettingsBtn.ClearValue(System.Windows.Controls.Control.ForegroundProperty);
+            SettingsBtn.ToolTip = "Settings & Themes";
+        }
 
         switch (_settings.PinMode)
         {
             case WidgetPinMode.TopMost:
                 PinBtn.Content = "\uE840";
-                PinBtn.Foreground = ParseBrush("#60A5FA");
+                PinBtn.Foreground = _theme.CreateBrush(_theme.AccentPrimaryHex);
                 PinBtn.ToolTip = "Always on Top (click to switch to Pin to Desktop)";
                 PinModeFooterText.Text = "On Top";
-                PinModeFooterText.Foreground = ParseBrush("#60A5FA");
+                PinModeFooterText.Foreground = _theme.CreateBrush(_theme.AccentPrimaryHex);
                 break;
             case WidgetPinMode.Desktop:
                 PinBtn.Content = "\uE7F4";
-                PinBtn.Foreground = ParseBrush("#34D399");
+                PinBtn.Foreground = _theme.CreateBrush(_theme.AccentSecondaryHex);
                 PinBtn.ToolTip = "Pinned to Desktop (click to switch to Float)";
                 PinModeFooterText.Text = "Desktop";
-                PinModeFooterText.Foreground = ParseBrush("#34D399");
+                PinModeFooterText.Foreground = _theme.CreateBrush(_theme.AccentSecondaryHex);
                 break;
             default:
                 PinBtn.Content = "\uE718";
-                PinBtn.Foreground = ParseBrush("#B4BDD0");
+                PinBtn.ClearValue(System.Windows.Controls.Control.ForegroundProperty);
                 PinBtn.ToolTip = "Float mode (click to switch to Always on Top)";
                 PinModeFooterText.Text = "Float";
-                PinModeFooterText.Foreground = ParseBrush("#828CA0");
+                PinModeFooterText.Foreground = _theme.CreateBrush(_theme.MutedTextHex);
                 break;
         }
 
@@ -473,8 +597,8 @@ public partial class MainWindow : Window
         CardsHost.Children.Clear();
         var border = new Border
         {
-            Background = ParseBrush("#14FFFFFF"),
-            BorderBrush = ParseBrush("#1AFFFFFF"),
+            Background = _theme.CreateBrush(_theme.CardBackgroundHex),
+            BorderBrush = _theme.CreateBrush(_theme.CardBorderHex),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(14, 16, 14, 16)
@@ -483,7 +607,7 @@ public partial class MainWindow : Window
         {
             Text = "Checking installed CLIs…",
             FontSize = 12,
-            Foreground = ParseBrush("#94A3B8"),
+            Foreground = _theme.CreateBrush(_theme.MutedTextHex),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Center
         };
         CardsHost.Children.Add(border);
@@ -498,8 +622,8 @@ public partial class MainWindow : Window
         {
             var emptyCard = new Border
             {
-                Background = ParseBrush("#14FFFFFF"),
-                BorderBrush = ParseBrush("#1AFFFFFF"),
+                Background = _theme.CreateBrush(_theme.CardBackgroundHex),
+                BorderBrush = _theme.CreateBrush(_theme.CardBorderHex),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(14)
@@ -509,7 +633,7 @@ public partial class MainWindow : Window
                 Text = "No supported AI CLIs detected (claude, codex, agy).",
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = 11.5,
-                Foreground = ParseBrush("#94A3B8")
+                Foreground = _theme.CreateBrush(_theme.MutedTextHex)
             };
             CardsHost.Children.Add(emptyCard);
             return;
@@ -526,6 +650,282 @@ public partial class MainWindow : Window
         }
     }
 
+    private void RenderSettingsPanel()
+    {
+        ThemeGridHost.Children.Clear();
+        for (var i = 0; i < WidgetThemes.All.Count; i++)
+        {
+            var candidate = WidgetThemes.All[i];
+            var isRightCol = i % 2 == 1;
+            ThemeGridHost.Children.Add(BuildThemeTile(candidate, isRightCol));
+        }
+
+        SettingsPrefsHost.Children.Clear();
+
+        SettingsPrefsHost.Children.Add(BuildPrefRow("Display",
+            BuildOptionPill("% Left", !_settings.ShowUsedInsteadOfRemaining, () =>
+            {
+                _settings.ShowUsedInsteadOfRemaining = false;
+                SettingsService.Save(_settings);
+                ApplyUiStateFromSettings();
+                SyncTrayMenuChecks();
+                RenderReports();
+                RenderSettingsPanel();
+            }),
+            BuildOptionPill("% Used", _settings.ShowUsedInsteadOfRemaining, () =>
+            {
+                _settings.ShowUsedInsteadOfRemaining = true;
+                SettingsService.Save(_settings);
+                ApplyUiStateFromSettings();
+                SyncTrayMenuChecks();
+                RenderReports();
+                RenderSettingsPanel();
+            })));
+
+        SettingsPrefsHost.Children.Add(BuildPrefRow("Layout",
+            BuildOptionPill("Cards", !_settings.IsCollapsed, () =>
+            {
+                _settings.IsCollapsed = false;
+                SettingsService.Save(_settings);
+                ApplyUiStateFromSettings();
+                SyncTrayMenuChecks();
+                RenderSettingsPanel();
+            }),
+            BuildOptionPill("Compact", _settings.IsCollapsed, () =>
+            {
+                _settings.IsCollapsed = true;
+                SettingsService.Save(_settings);
+                ApplyUiStateFromSettings();
+                SyncTrayMenuChecks();
+                RenderSettingsPanel();
+            })));
+
+        SettingsPrefsHost.Children.Add(BuildPrefRow("Pin Mode",
+            BuildOptionPill("Float", _settings.PinMode == WidgetPinMode.Float, () => SetPinMode(WidgetPinMode.Float)),
+            BuildOptionPill("On Top", _settings.PinMode == WidgetPinMode.TopMost, () => SetPinMode(WidgetPinMode.TopMost)),
+            BuildOptionPill("Desktop", _settings.PinMode == WidgetPinMode.Desktop, () => SetPinMode(WidgetPinMode.Desktop))));
+
+        SettingsPrefsHost.Children.Add(BuildPrefRow("Refresh",
+            BuildOptionPill("1m", _settings.RefreshIntervalSeconds == 60, () => SetRefreshInterval(60)),
+            BuildOptionPill("3m", _settings.RefreshIntervalSeconds == 180, () => SetRefreshInterval(180)),
+            BuildOptionPill("5m", _settings.RefreshIntervalSeconds == 300, () => SetRefreshInterval(300)),
+            BuildOptionPill("10m", _settings.RefreshIntervalSeconds == 600, () => SetRefreshInterval(600))));
+
+        SettingsPrefsHost.Children.Add(new Border
+        {
+            Height = 1,
+            Background = _theme.CreateBrush(_theme.DividerHex),
+            Margin = new Thickness(0, 5, 0, 7)
+        });
+
+        var autoStartEnabled = SettingsService.IsAutoStartEnabled();
+        var bottomRow = new Grid();
+        bottomRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        bottomRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var autoStartBtn = BuildOptionPill(
+            autoStartEnabled ? "Start with Windows: On" : "Start with Windows: Off",
+            autoStartEnabled,
+            () =>
+            {
+                SettingsService.SetAutoStart(!autoStartEnabled);
+                SyncTrayMenuChecks();
+                RenderSettingsPanel();
+            });
+        autoStartBtn.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+        Grid.SetColumn(autoStartBtn, 0);
+        bottomRow.Children.Add(autoStartBtn);
+
+        var resetPosBtn = BuildOptionPill("Reset Pos", false, () =>
+        {
+            SnapToDefaultCorner();
+        });
+        resetPosBtn.ToolTip = "Snap widget back to the default screen corner";
+        Grid.SetColumn(resetPosBtn, 1);
+        bottomRow.Children.Add(resetPosBtn);
+
+        SettingsPrefsHost.Children.Add(bottomRow);
+    }
+
+    private UIElement BuildThemeTile(WidgetTheme candidate, bool isRightCol)
+    {
+        var isSelected = string.Equals(_theme.Id, candidate.Id, StringComparison.OrdinalIgnoreCase);
+
+        var tileBorder = new Border
+        {
+            Background = isSelected
+                ? _theme.CreateBrush(_theme.AccentSurfaceHex)
+                : _theme.CreateBrush(_theme.CardBackgroundHex),
+            BorderBrush = isSelected
+                ? _theme.CreateBrush(_theme.AccentPrimaryHex)
+                : _theme.CreateBrush(_theme.CardBorderHex),
+            BorderThickness = new Thickness(isSelected ? 1.5 : 1),
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(8, 7, 8, 7),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            SnapsToDevicePixels = true
+        };
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        // Mini visual swatch representing the theme
+        var swatch = new Border
+        {
+            Width = 28,
+            Height = 22,
+            CornerRadius = new CornerRadius(5),
+            Background = candidate.CreateBrush(candidate.PreviewBgHex),
+            BorderBrush = candidate.CreateBrush(candidate.DwmBorderHex),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(3.5, 4, 3.5, 3.5),
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var swatchStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        swatchStack.Children.Add(new Border
+        {
+            Height = 3,
+            CornerRadius = new CornerRadius(1.5),
+            Background = candidate.CreateBrush(candidate.PreviewAccent1Hex),
+            Margin = new Thickness(0, 0, 4, 2.5)
+        });
+        swatchStack.Children.Add(new Border
+        {
+            Height = 3,
+            CornerRadius = new CornerRadius(1.5),
+            Background = candidate.CreateBrush(candidate.PreviewAccent2Hex),
+            Margin = new Thickness(0, 0, 1, 2.5)
+        });
+        swatchStack.Children.Add(new Border
+        {
+            Height = 2.5,
+            CornerRadius = new CornerRadius(1.2),
+            Background = candidate.CreateBrush(candidate.PreviewCardHex)
+        });
+        swatch.Child = swatchStack;
+        Grid.SetColumn(swatch, 0);
+        grid.Children.Add(swatch);
+
+        // Theme title & description
+        var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        textStack.Children.Add(new TextBlock
+        {
+            Text = candidate.Name,
+            FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = _theme.CreateBrush(_theme.PrimaryTextHex),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        textStack.Children.Add(new TextBlock
+        {
+            Text = candidate.Description,
+            FontSize = 9.5,
+            Foreground = _theme.CreateBrush(_theme.MutedTextHex),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        Grid.SetColumn(textStack, 1);
+        grid.Children.Add(textStack);
+
+        if (isSelected)
+        {
+            var check = new TextBlock
+            {
+                Text = "\uE73E",
+                FontFamily = new System.Windows.Media.FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                FontSize = 10,
+                Foreground = _theme.CreateBrush(_theme.AccentPrimaryHex),
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(3, 1, 0, 0)
+            };
+            Grid.SetColumn(check, 2);
+            grid.Children.Add(check);
+        }
+
+        tileBorder.Child = grid;
+
+        var defaultBg = tileBorder.Background;
+        var hoverBg = isSelected
+            ? _theme.CreateBrush(_theme.AccentSurfaceHex)
+            : _theme.CreateBrush(_theme.PillHoverBgHex);
+
+        tileBorder.MouseEnter += (_, _) => tileBorder.Background = hoverBg;
+        tileBorder.MouseLeave += (_, _) => tileBorder.Background = defaultBg;
+        tileBorder.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            SetTheme(candidate.Id);
+        };
+
+        var wrapper = new Border
+        {
+            Margin = new Thickness(isRightCol ? 3 : 0, 0, isRightCol ? 0 : 3, 6),
+            Child = tileBorder
+        };
+
+        return wrapper;
+    }
+
+    private UIElement BuildPrefRow(string label, params System.Windows.Controls.Button[] options)
+    {
+        var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(60) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var lbl = new TextBlock
+        {
+            Text = label,
+            FontSize = 11,
+            Foreground = _theme.CreateBrush(_theme.SecondaryTextHex),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(lbl, 0);
+        row.Children.Add(lbl);
+
+        var pills = new StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right
+        };
+        for (var i = 0; i < options.Length; i++)
+        {
+            if (i > 0)
+            {
+                options[i].Margin = new Thickness(4, 0, 0, 0);
+            }
+            pills.Children.Add(options[i]);
+        }
+        Grid.SetColumn(pills, 1);
+        row.Children.Add(pills);
+
+        return row;
+    }
+
+    private System.Windows.Controls.Button BuildOptionPill(string text, bool isActive, Action onClick)
+    {
+        var btn = new System.Windows.Controls.Button
+        {
+            Style = (Style)System.Windows.Application.Current.Resources["SettingsOptionButton"],
+            Content = text,
+            Padding = new Thickness(8, 3, 8, 3),
+            FontSize = 10.5
+        };
+
+        if (isActive)
+        {
+            btn.Background = _theme.CreateBrush(_theme.AccentSurfaceHex);
+            btn.BorderBrush = _theme.CreateBrush(_theme.AccentPrimaryHex);
+            btn.Foreground = _theme.CreateBrush(_theme.PrimaryTextHex);
+            btn.FontWeight = FontWeights.SemiBold;
+        }
+
+        btn.Click += (_, _) => onClick();
+        return btn;
+    }
+
     private UIElement BuildCliCard(CliUsageReport report, bool isLast)
     {
         var accentColor = ParseColor(report.AccentHex);
@@ -534,8 +934,8 @@ public partial class MainWindow : Window
 
         var card = new Border
         {
-            Background = ParseBrush("#12FFFFFF"),
-            BorderBrush = ParseBrush("#1CFFFFFF"),
+            Background = _theme.CreateBrush(_theme.CardBackgroundHex),
+            BorderBrush = _theme.CreateBrush(_theme.CardBorderHex),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(12, 9, 12, 10),
@@ -568,7 +968,7 @@ public partial class MainWindow : Window
             FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Display, Segoe UI"),
             FontSize = 12.5,
             FontWeight = FontWeights.SemiBold,
-            Foreground = ParseBrush("#F8FAFC"),
+            Foreground = _theme.CreateBrush(_theme.TitleForegroundHex),
             VerticalAlignment = VerticalAlignment.Center
         };
         Grid.SetColumn(title, 1);
@@ -601,7 +1001,7 @@ public partial class MainWindow : Window
             {
                 Text = report.SourceLabel,
                 FontSize = 10,
-                Foreground = ParseBrush("#7C879C"),
+                Foreground = _theme.CreateBrush(_theme.MutedTextHex),
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -615,8 +1015,8 @@ public partial class MainWindow : Window
         {
             var errBox = new Border
             {
-                Background = ParseBrush("#24EF4444"),
-                BorderBrush = ParseBrush("#44EF4444"),
+                Background = _theme.CreateBrush(_theme.ErrorBoxBgHex),
+                BorderBrush = _theme.CreateBrush(_theme.ErrorBoxBorderHex),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 5, 8, 5)
@@ -625,7 +1025,7 @@ public partial class MainWindow : Window
             {
                 Text = report.ErrorMessage ?? "Unable to fetch usage",
                 FontSize = 11,
-                Foreground = ParseBrush("#FCA5A5"),
+                Foreground = _theme.CreateBrush(_theme.ErrorBoxTextHex),
                 TextWrapping = TextWrapping.Wrap
             };
             stack.Children.Add(errBox);
@@ -640,7 +1040,7 @@ public partial class MainWindow : Window
                     stack.Children.Add(new Border
                     {
                         Height = 1,
-                        Background = ParseBrush("#14FFFFFF"),
+                        Background = _theme.CreateBrush(_theme.DividerHex),
                         Margin = new Thickness(0, 7, 0, 6)
                     });
                 }
@@ -652,7 +1052,7 @@ public partial class MainWindow : Window
                         Text = group.GroupName.ToUpperInvariant(),
                         FontSize = 9.5,
                         FontWeight = FontWeights.SemiBold,
-                        Foreground = ParseBrush("#8B96AB"),
+                        Foreground = _theme.CreateBrush(_theme.MutedTextHex),
                         Margin = new Thickness(0, 0, 0, 5)
                     });
                 }
@@ -699,7 +1099,7 @@ public partial class MainWindow : Window
         {
             Text = window.Label,
             FontSize = 11.5,
-            Foreground = ParseBrush("#CBD5E1"),
+            Foreground = _theme.CreateBrush(_theme.SecondaryTextHex),
             VerticalAlignment = VerticalAlignment.Center
         };
         Grid.SetColumn(labelText, 0);
@@ -709,7 +1109,7 @@ public partial class MainWindow : Window
         {
             Text = window.FormatResetCountdown(),
             FontSize = 10.5,
-            Foreground = ParseBrush("#7F8A9F"),
+            Foreground = _theme.CreateBrush(_theme.MutedTextHex),
             Margin = new Thickness(6, 0, 8, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -735,7 +1135,7 @@ public partial class MainWindow : Window
         {
             Height = 5.5,
             CornerRadius = new CornerRadius(2.75),
-            Background = ParseBrush("#20FFFFFF"),
+            Background = _theme.CreateBrush(_theme.TrackBackgroundHex),
             ClipToBounds = true
         };
 
@@ -800,8 +1200,8 @@ public partial class MainWindow : Window
 
         var chip = new Border
         {
-            Background = ParseBrush("#16FFFFFF"),
-            BorderBrush = ParseBrush("#22FFFFFF"),
+            Background = _theme.CreateBrush(_theme.ChipBackgroundHex),
+            BorderBrush = _theme.CreateBrush(_theme.ChipBorderHex),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(7),
             Padding = new Thickness(7, 4, 8, 4),
@@ -822,7 +1222,7 @@ public partial class MainWindow : Window
         {
             Text = $"{shortTitle} ",
             FontSize = 11,
-            Foreground = ParseBrush("#B8C2D4"),
+            Foreground = _theme.CreateBrush(_theme.SecondaryTextHex),
             VerticalAlignment = VerticalAlignment.Center
         });
         sp.Children.Add(new TextBlock
@@ -830,7 +1230,7 @@ public partial class MainWindow : Window
             Text = summary,
             FontSize = 11,
             FontWeight = FontWeights.SemiBold,
-            Foreground = ParseBrush("#F8FAFC"),
+            Foreground = _theme.CreateBrush(_theme.PrimaryTextHex),
             VerticalAlignment = VerticalAlignment.Center
         });
 
@@ -838,20 +1238,20 @@ public partial class MainWindow : Window
         return chip;
     }
 
-    private static MediaBrush PickBarBrush(QuotaWindow window, MediaColor cliAccent)
+    private MediaBrush PickBarBrush(QuotaWindow window, MediaColor cliAccent)
     {
-        if (!window.IsKnown) return ParseBrush("#475569");
-        if (window.RemainingPercent <= 15.0) return ParseBrush("#EF4444");
-        if (window.RemainingPercent <= 35.0) return ParseBrush("#F59E0B");
+        if (!window.IsKnown) return _theme.CreateBrush(_theme.UnknownBarHex);
+        if (window.RemainingPercent <= 15.0) return _theme.CreateBrush(_theme.DangerBarHex);
+        if (window.RemainingPercent <= 35.0) return _theme.CreateBrush(_theme.WarningBarHex);
         return new SolidColorBrush(cliAccent);
     }
 
-    private static MediaBrush PickPercentTextBrush(QuotaWindow window)
+    private MediaBrush PickPercentTextBrush(QuotaWindow window)
     {
-        if (!window.IsKnown) return ParseBrush("#64748B");
-        if (window.RemainingPercent <= 15.0) return ParseBrush("#F87171");
-        if (window.RemainingPercent <= 35.0) return ParseBrush("#FBBF24");
-        return ParseBrush("#F1F5F9");
+        if (!window.IsKnown) return _theme.CreateBrush(_theme.UnknownTextHex);
+        if (window.RemainingPercent <= 15.0) return _theme.CreateBrush(_theme.DangerTextHex);
+        if (window.RemainingPercent <= 35.0) return _theme.CreateBrush(_theme.WarningTextHex);
+        return _theme.CreateBrush(_theme.PrimaryTextHex);
     }
 
     private void UpdateFooterText()
@@ -906,6 +1306,7 @@ public partial class MainWindow : Window
         ApplyUiStateFromSettings();
         SyncTrayMenuChecks();
         RenderReports();
+        if (_isSettingsOpen) RenderSettingsPanel();
     }
 
     private async void RefreshBtn_Click(object sender, RoutedEventArgs e)
@@ -914,6 +1315,10 @@ public partial class MainWindow : Window
     }
 
     private void PinBtn_Click(object sender, RoutedEventArgs e) => CyclePinMode();
+
+    private void SettingsBtn_Click(object sender, RoutedEventArgs e) => SetSettingsOpen(!_isSettingsOpen);
+
+    private void SettingsDoneBtn_Click(object sender, RoutedEventArgs e) => SetSettingsOpen(false);
 
     private void PinModeFooterText_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => CyclePinMode();
 
@@ -930,6 +1335,10 @@ public partial class MainWindow : Window
 
     private void CollapseBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (_isSettingsOpen)
+        {
+            _isSettingsOpen = false;
+        }
         _settings.IsCollapsed = !_settings.IsCollapsed;
         SettingsService.Save(_settings);
         ApplyUiStateFromSettings();

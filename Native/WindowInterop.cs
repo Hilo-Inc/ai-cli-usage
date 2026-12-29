@@ -12,6 +12,7 @@ public static class WindowInterop
     private const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
 
     private const int DWMWCP_ROUND = 2;
+    private const int DWMSBT_NONE = 1;
     private const int DWMSBT_TRANSIENTWINDOW = 3; // Windows 11 Acrylic
 
     private const int GWL_EXSTYLE = -20;
@@ -73,6 +74,20 @@ public static class WindowInterop
 
         // Windows 11 Acrylic backdrop
         int backdrop = DWMSBT_TRANSIENTWINDOW;
+        DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
+    }
+
+    public static void ApplyThemeChrome(IntPtr hwnd, bool isDarkMode, bool useAcrylic, int borderColorRef)
+    {
+        if (hwnd == IntPtr.Zero) return;
+
+        int dark = isDarkMode ? 1 : 0;
+        DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+
+        int border = borderColorRef;
+        DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref border, sizeof(int));
+
+        int backdrop = useAcrylic ? DWMSBT_TRANSIENTWINDOW : DWMSBT_NONE;
         DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
     }
 

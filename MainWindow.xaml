@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="CLI Usage Widget"
-        Width="332"
+        Width="344"
         SizeToContent="Height"
         WindowStyle="None"
         ResizeMode="NoResize"
@@ -23,7 +23,7 @@
                             ResizeBorderThickness="0"/>
     </shell:WindowChrome.WindowChrome>
 
-    <!-- Semi-transparent dark tint over native Windows 11 Acrylic backdrop -->
+    <!-- Themed surface over native Windows 11 Acrylic backdrop -->
     <Border x:Name="RootSurface"
             Background="#BA11131A"
             Padding="14,11,14,10">
@@ -46,14 +46,15 @@
                             Orientation="Vertical"
                             VerticalAlignment="Center"
                             Margin="0,0,9,0">
-                    <Border Width="12" Height="2.5" CornerRadius="1.2" Background="#E08256" HorizontalAlignment="Left" Margin="0,0,0,2"/>
-                    <Border Width="15" Height="2.5" CornerRadius="1.2" Background="#10B981" HorizontalAlignment="Left" Margin="0,0,0,2"/>
-                    <Border Width="14" Height="2.5" CornerRadius="1.2" Background="#5B9BFF" HorizontalAlignment="Left"/>
+                    <Border x:Name="BrandBar1" Width="12" Height="2.5" CornerRadius="1.2" Background="#E08256" HorizontalAlignment="Left" Margin="0,0,0,2"/>
+                    <Border x:Name="BrandBar2" Width="15" Height="2.5" CornerRadius="1.2" Background="#10B981" HorizontalAlignment="Left" Margin="0,0,0,2"/>
+                    <Border x:Name="BrandBar3" Width="14" Height="2.5" CornerRadius="1.2" Background="#5B9BFF" HorizontalAlignment="Left"/>
                 </StackPanel>
 
                 <!-- Title -->
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="CLI Usage"
+                    <TextBlock x:Name="HeaderTitleText"
+                               Text="CLI Usage"
                                FontFamily="Segoe UI Variable Display, Segoe UI"
                                FontSize="13.5"
                                FontWeight="SemiBold"
@@ -65,30 +66,41 @@
                     <Button x:Name="ModeToggleBtn"
                             Style="{StaticResource PillToggleButton}"
                             Content="Left"
-                            Margin="0,0,4,0"
+                            Margin="0,0,3,0"
                             ToolTip="Toggle between % Remaining and % Used"
                             Click="ModeToggleBtn_Click"/>
 
                     <Button x:Name="RefreshBtn"
                             Style="{StaticResource HeaderIconButton}"
+                            Width="24"
                             Content="&#xE72C;"
                             ToolTip="Refresh now"
                             Click="RefreshBtn_Click"/>
 
                     <Button x:Name="PinBtn"
                             Style="{StaticResource HeaderIconButton}"
+                            Width="24"
                             Content="&#xE718;"
                             ToolTip="Pin mode: Float (click to cycle)"
                             Click="PinBtn_Click"/>
 
+                    <Button x:Name="SettingsBtn"
+                            Style="{StaticResource HeaderIconButton}"
+                            Width="24"
+                            Content="&#xE713;"
+                            ToolTip="Settings &amp; Themes"
+                            Click="SettingsBtn_Click"/>
+
                     <Button x:Name="CollapseBtn"
                             Style="{StaticResource HeaderIconButton}"
+                            Width="24"
                             Content="&#xE70E;"
                             ToolTip="Collapse to compact strip"
                             Click="CollapseBtn_Click"/>
 
                     <Button x:Name="HideBtn"
                             Style="{StaticResource HeaderIconButton}"
+                            Width="24"
                             Content="&#xE711;"
                             ToolTip="Hide to system tray"
                             Click="HideBtn_Click"/>
@@ -102,6 +114,49 @@
 
             <!-- Main Provider Cards Container -->
             <StackPanel x:Name="CardsHost"/>
+
+            <!-- In-Widget Settings Panel -->
+            <StackPanel x:Name="SettingsPanel"
+                        Visibility="Collapsed">
+
+                <!-- Themes Section Header -->
+                <Grid Margin="2,0,2,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock x:Name="SettingsThemesLabel"
+                               Grid.Column="0"
+                               Text="THEMES"
+                               FontSize="10"
+                               FontWeight="SemiBold"
+                               Foreground="#828CA0"
+                               VerticalAlignment="Center"/>
+
+                    <Button x:Name="SettingsDoneBtn"
+                            Grid.Column="1"
+                            Style="{StaticResource PillToggleButton}"
+                            Content="Done"
+                            Height="20"
+                            Padding="9,1"
+                            FontSize="10"
+                            Click="SettingsDoneBtn_Click"/>
+                </Grid>
+
+                <!-- 2-Column Theme Picker Grid -->
+                <UniformGrid x:Name="ThemeGridHost"
+                             Columns="2"
+                             Margin="0,0,0,8"/>
+
+                <!-- Preferences Card -->
+                <Border x:Name="SettingsPrefsCard"
+                        CornerRadius="10"
+                        BorderThickness="1"
+                        Padding="11,9,11,10">
+                    <StackPanel x:Name="SettingsPrefsHost"/>
+                </Border>
+            </StackPanel>
 
             <!-- Subtle Footer -->
             <Grid x:Name="FooterBar" Margin="2,6,2,0">
