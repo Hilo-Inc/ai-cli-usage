@@ -18,6 +18,7 @@ public sealed class WidgetSettings
     public WidgetPinMode PinMode { get; set; } = WidgetPinMode.Float;
     public bool ShowUsedInsteadOfRemaining { get; set; }
     public bool IsCollapsed { get; set; }
+    public bool ShowTaskbarPanel { get; set; }
     public int RefreshIntervalSeconds { get; set; } = 180;
     public string ThemeId { get; set; } = Models.WidgetThemes.DefaultThemeId;
 }

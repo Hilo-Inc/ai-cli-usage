@@ -23,6 +23,11 @@ Both apps show the same cards, themes and settings, and use the same `settings.j
 - **Pin modes**: `Float` (normal), `On Top` (always above windows), or `Desktop` (pinned behind open windows)
 - One-click **`Left` / `Used`** toggle for `% remaining` vs `% used`
 - **Compact strip** collapse mode for minimal screen footprint
+- **Taskbar panel** (Windows 11): session % left for each CLI in the free space of the taskbar
+  - `›` lasts comfortably until the reset, `››` will be close, `›››` runs out before the reset, with the time until empty; no arrow while idle
+  - `wk 8%` appears when 15% or less of the weekly limit is left
+  - Hover for details, left-click to show or hide the full widget, right-click for the menu
+  - Hides for fullscreen apps, and while Start is open because Windows then raises the taskbar above other windows
 - **System tray icon** (Windows) / **menu bar icon** (macOS) & right-click context menu (Settings & Themes, Theme switcher, Refresh, Pin Mode, Auto-Refresh Interval, Start with Windows / Start at Login, Reset Position, Exit)
 - Hover any progress bar for exact percentages and local reset timestamps
 
@@ -51,6 +56,12 @@ git clone https://github.com/Hilo-Inc/ai-cli-usage.git
 cd ai-cli-usage
 dotnet build -c Release
 .\bin\Release\net9.0-windows\CliUsageWidget.exe
+```
+
+#### Run the Tests
+
+```powershell
+dotnet test tests/CliUsageWidget.Tests
 ```
 
 #### Publish a Standalone Single-File EXE
@@ -105,7 +116,7 @@ The package has two targets: `CliUsageCore` (models, themes, settings, CLI detec
 
 ## Configuration
 
-Settings (theme, window position, pin mode, display mode, and refresh interval) are saved automatically to:
+Settings (theme, layout, window position, pin mode, display mode, and refresh interval) are saved automatically to:
 
 ```text
 Windows:  %LOCALAPPDATA%\CliUsageWidget\settings.json
