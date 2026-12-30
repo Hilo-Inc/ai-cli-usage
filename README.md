@@ -8,6 +8,12 @@
   <sub>Shown on Windows 11. <a href="docs/media/demo.mp4">Open the full video</a></sub>
 </p>
 
+<p align="center">
+  <b>Download:</b>
+  <a href="https://github.com/Hilo-Inc/ai-cli-usage/releases/download/v1.1.1/CliUsageWidget.exe">Windows 11 (.exe)</a> ·
+  <a href="https://github.com/Hilo-Inc/ai-cli-usage/releases/download/v1.0.0/CliUsageWidget-1.0.0-macos-universal.zip">macOS 13+ (.zip)</a>
+</p>
+
 A lightweight native floating desktop widget that auto-detects your installed AI CLIs and displays live **5-hour session** and **weekly remaining** usage with reset countdowns.
 
 | Platform | Implementation | Source |
@@ -84,12 +90,21 @@ The standalone executable will be output to `bin\Release\net9.0-windows\win-x64\
 
 ## macOS
 
-### Prerequisites
+### Install Pre-Built App
+
+1. Download [`CliUsageWidget-1.0.0-macos-universal.zip`](https://github.com/Hilo-Inc/ai-cli-usage/releases/download/v1.0.0/CliUsageWidget-1.0.0-macos-universal.zip) (Apple silicon and Intel).
+2. Unzip it and move `CliUsageWidget.app` to `/Applications`.
+3. Open it. The app is not notarized, so macOS blocks the first launch: go to **System Settings → Privacy & Security** and click **Open Anyway**.
+4. *(Optional)* Click the menu bar icon and enable **Start at Login**.
+
+### Build from Source
+
+#### Prerequisites
 
 - macOS 13 Ventura or later
 - Xcode 15+ or the Xcode Command Line Tools (`xcode-select --install`) for the Swift toolchain
 
-### Clone, Build & Run
+#### Clone, Build & Run
 
 ```bash
 git clone https://github.com/Hilo-Inc/ai-cli-usage.git
