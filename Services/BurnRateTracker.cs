@@ -66,12 +66,12 @@ public sealed class BurnRateTracker
         var ratePerHour = RecentRate(Key(cliId, group), now) ?? SessionAverageRate(window, resetsAt, now);
         if (ratePerHour is not > 0) return default;
 
-        var timeToEmpty = TimeSpan.FromHours(window.RemainingPercent / ratePerHour.Value);
-        var ratio = timeToEmpty / (resetsAt - now);
-        var level = ratio < 1 ? BurnLevel.WillRunOut
-            : ratio <= CloseRatio ? BurnLevel.Close
-            : BurnLevel.Calm;
-        return new BurnReading(level, timeToEmpty);
+        // Compared as numbers first: at a tiny rate the time until empty is too long for a TimeSpan
+        var hoursToEmpty = window.RemainingPercent / ratePerHour.Value;
+        var ratio = hoursToEmpty / (resetsAt - now).TotalHours;
+        if (ratio > CloseRatio) return new BurnReading(BurnLevel.Calm, null);
+
+        return new BurnReading(ratio < 1 ? BurnLevel.WillRunOut : BurnLevel.Close, TimeSpan.FromHours(hoursToEmpty));
     }
 
     private double? RecentRate((string, string) key, DateTimeOffset now)

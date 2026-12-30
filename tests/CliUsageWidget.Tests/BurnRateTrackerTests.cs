@@ -56,6 +56,10 @@ public class BurnRateTrackerTests
         Assert.Equal(BurnLevel.None, Evaluate(Min(20), Report(T, 40, Min(180)), Report(Min(20), 40, Min(180))).Level);
 
     [Fact]
+    public void AlmostIdle_IsCalm() =>
+        Assert.Equal(BurnLevel.Calm, Evaluate(Min(20), Report(T, 40, Min(180)), Report(Min(20), 40 + 1e-9, Min(180))).Level);
+
+    [Fact]
     public void OneReading_UsesSessionAverage() =>
         AssertRunsOutIn(60, Evaluate(T, Report(T, 50, Min(240))));
 

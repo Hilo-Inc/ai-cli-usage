@@ -104,14 +104,11 @@ public partial class MainWindow : Window
     {
         base.OnSourceInitialized(e);
 
-        var source = PresentationSource.FromVisual(this) as HwndSource;
-        if (source is not null)
-        {
-            _hwnd = source.Handle;
-            WindowInterop.ApplyWindows11AcrylicStyle(_hwnd);
-            WindowInterop.ApplyThemeChrome(_hwnd, _theme.IsDark, _theme.UseAcrylic, _theme.ToDwmBorderColorRef());
-            source.AddHook(WndProc);
-        }
+        // PresentationSource.FromVisual finds nothing yet when the handle is created before the window is shown
+        _hwnd = new WindowInteropHelper(this).Handle;
+        WindowInterop.ApplyWindows11AcrylicStyle(_hwnd);
+        WindowInterop.ApplyThemeChrome(_hwnd, _theme.IsDark, _theme.UseAcrylic, _theme.ToDwmBorderColorRef());
+        HwndSource.FromHwnd(_hwnd)?.AddHook(WndProc);
 
         ApplyPinMode();
     }
