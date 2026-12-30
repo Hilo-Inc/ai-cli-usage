@@ -1,5 +1,13 @@
 # CLI Usage Widget (Windows 11 & macOS)
 
+<p align="center">
+  <a href="docs/media/demo.mp4">
+    <img src="docs/media/demo.webp" width="540" alt="Demo of the widget on Windows 11: usage cards, the Left / Used toggle, all eight themes and the compact strip">
+  </a>
+  <br>
+  <sub>Shown on Windows 11. <a href="docs/media/demo.mp4">Open the full video</a></sub>
+</p>
+
 A lightweight native floating desktop widget that auto-detects your installed AI CLIs and displays live **5-hour session** and **weekly remaining** usage with reset countdowns.
 
 | Platform | Implementation | Source |
@@ -122,3 +130,7 @@ Settings (theme, layout, window position, pin mode, display mode, and refresh in
 Windows:  %LOCALAPPDATA%\CliUsageWidget\settings.json
 macOS:    ~/Library/Application Support/CliUsageWidget/settings.json
 ```
+
+## License
+
+[MIT](LICENSE)
