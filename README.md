@@ -16,6 +16,11 @@ A lightweight native Windows 11 floating desktop widget (.NET 9 WPF + DWM Acryli
 - **Pin modes**: `Float` (normal), `On Top` (always above windows), or `Desktop` (pinned behind open windows)
 - One-click **`Left` / `Used`** toggle for `% remaining` vs `% used`
 - **Compact strip** collapse mode for minimal screen footprint
+- **Taskbar panel** (Windows 11): session % left for each CLI in the free space of the taskbar
+  - `›` lasts comfortably until the reset, `››` will be close, `›››` runs out before the reset, with the time until empty; no arrow while idle
+  - `wk 8%` appears when 15% or less of the weekly limit is left
+  - Hover for details, left-click to show or hide the full widget, right-click for the menu
+  - Hides for fullscreen apps, and while Start is open because Windows then raises the taskbar above other windows
 - **System tray icon** & right-click context menu (Settings & Themes, Theme switcher, Refresh, Pin Mode, Auto-Refresh Interval, Start with Windows, Reset Position, Exit)
 - Hover any progress bar for exact percentages and local reset timestamps
 
@@ -44,6 +49,12 @@ dotnet build -c Release
 .\bin\Release\net9.0-windows\CliUsageWidget.exe
 ```
 
+### Run the Tests
+
+```powershell
+dotnet test tests/CliUsageWidget.Tests
+```
+
 ### Publish a Standalone Single-File EXE
 
 To produce a portable self-contained `CliUsageWidget.exe` that does not require the .NET runtime to be installed on the target machine:
@@ -56,7 +67,7 @@ The standalone executable will be output to `bin\Release\net9.0-windows\win-x64\
 
 ## Configuration
 
-Settings (theme, window position, pin mode, display mode, and refresh interval) are saved automatically to:
+Settings (theme, layout, window position, pin mode, display mode, and refresh interval) are saved automatically to:
 
 ```text
 %LOCALAPPDATA%\CliUsageWidget\settings.json

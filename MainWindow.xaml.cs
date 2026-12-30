@@ -33,10 +33,14 @@ public partial class MainWindow : Window
     private bool _isExiting;
     private bool _isSettingsOpen;
     private DateTimeOffset? _lastRefreshedAt;
+    private DateTimeOffset _lastRefreshStartedAt;
+    private readonly BurnRateTracker _burnRates = new();
+    private TaskbarPanelWindow? _taskbarPanel;
 
     // Tray menu items we keep in sync
     private Forms.ToolStripMenuItem? _menuShowUsed;
     private Forms.ToolStripMenuItem? _menuCompact;
+    private Forms.ToolStripMenuItem? _menuTaskbar;
     private Forms.ToolStripMenuItem? _menuAutoStart;
     private Forms.ToolStripMenuItem? _menuPinFloat;
     private Forms.ToolStripMenuItem? _menuPinTop;
@@ -81,7 +85,6 @@ public partial class MainWindow : Window
             }
         };
 
-        Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
         LocationChanged += MainWindow_LocationChanged;
         MouseRightButtonUp += MainWindow_MouseRightButtonUp;
@@ -122,12 +125,16 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    public bool UsesTaskbarPanel => _settings.ShowTaskbarPanel && TaskbarLocator.IsSupported;
+
+    /// <summary>Starts the widget. Needs the window handle but not a visible window, which the taskbar layout does without.</summary>
+    public async void Start()
     {
         InitializeTrayIcon();
         RestoreWindowPosition();
         ApplyTheme(_theme, rerenderReports: false);
         RenderLoadingState();
+        if (UsesTaskbarPanel) OpenTaskbarPanel();
 
         _refreshTimer.Start();
         _countdownTimer.Start();
@@ -154,6 +161,7 @@ public partial class MainWindow : Window
 
         _refreshTimer.Stop();
         _countdownTimer.Stop();
+        CloseTaskbarPanel();
         _httpClient.Dispose();
 
         if (_trayIcon is not null)
@@ -273,6 +281,17 @@ public partial class MainWindow : Window
         });
         menu.Items.Add(_menuCompact);
 
+        if (TaskbarLocator.IsSupported)
+        {
+            _menuTaskbar = new Forms.ToolStripMenuItem("Taskbar Panel")
+            {
+                CheckOnClick = true,
+                Checked = UsesTaskbarPanel
+            };
+            _menuTaskbar.Click += (_, _) => Dispatcher.Invoke(() => SetTaskbarPanel(_menuTaskbar.Checked));
+            menu.Items.Add(_menuTaskbar);
+        }
+
         // Pin mode submenu
         var pinSub = new Forms.ToolStripMenuItem("Window Pin Mode");
         _menuPinFloat = new Forms.ToolStripMenuItem("Float (Normal)");
@@ -373,6 +392,7 @@ public partial class MainWindow : Window
     {
         if (_menuShowUsed is not null) _menuShowUsed.Checked = _settings.ShowUsedInsteadOfRemaining;
         if (_menuCompact is not null) _menuCompact.Checked = _settings.IsCollapsed;
+        if (_menuTaskbar is not null) _menuTaskbar.Checked = UsesTaskbarPanel;
         if (_menuPinFloat is not null) _menuPinFloat.Checked = _settings.PinMode == WidgetPinMode.Float;
         if (_menuPinTop is not null) _menuPinTop.Checked = _settings.PinMode == WidgetPinMode.TopMost;
         if (_menuPinDesktop is not null) _menuPinDesktop.Checked = _settings.PinMode == WidgetPinMode.Desktop;
@@ -459,6 +479,65 @@ public partial class MainWindow : Window
         {
             RenderSettingsPanel();
         }
+    }
+
+    private void ChooseFloatingLayout(bool isCollapsed)
+    {
+        _settings.IsCollapsed = isCollapsed;
+        ApplyUiStateFromSettings();
+        SetTaskbarPanel(false);
+    }
+
+    private void SetTaskbarPanel(bool on)
+    {
+        var wasOn = _taskbarPanel is not null;
+        _settings.ShowTaskbarPanel = on;
+        SettingsService.Save(_settings);
+
+        if (on)
+        {
+            OpenTaskbarPanel();
+        }
+        else if (wasOn)
+        {
+            CloseTaskbarPanel();
+            if (!IsVisible) RevealFromTray(); // Otherwise nothing of the widget would be left on screen
+        }
+
+        SyncTrayMenuChecks();
+        if (_isSettingsOpen) RenderSettingsPanel();
+    }
+
+    private void OpenTaskbarPanel()
+    {
+        if (_taskbarPanel is not null) return;
+
+        _taskbarPanel = new TaskbarPanelWindow();
+        _taskbarPanel.ToggleRequested += () =>
+        {
+            if (IsVisible) Hide();
+            else RevealFromTray();
+        };
+        _taskbarPanel.MenuRequested += () =>
+        {
+            if (_trayIcon?.ContextMenuStrip is not { } menu) return;
+            menu.Show(Forms.Control.MousePosition);
+            WindowInterop.SetForegroundWindow(menu.Handle); // Otherwise a click elsewhere would not close it
+        };
+        UpdateTaskbarPanel();
+    }
+
+    private void CloseTaskbarPanel()
+    {
+        _taskbarPanel?.Close();
+        _taskbarPanel = null;
+    }
+
+    private void UpdateTaskbarPanel()
+    {
+        if (_taskbarPanel is null) return;
+        var now = DateTimeOffset.Now;
+        _taskbarPanel.Update([.. _latestReports.Select(r => PanelGauge.From(r, _burnRates, _lastRefreshStartedAt, now))], _theme);
     }
 
     private void SetPinMode(WidgetPinMode mode)
@@ -549,6 +628,7 @@ public partial class MainWindow : Window
     {
         if (_isRefreshing) return;
         _isRefreshing = true;
+        var startedAt = DateTimeOffset.Now;
         RefreshBtn.IsEnabled = false;
         StatusFooterText.Text = "Refreshing usage…";
 
@@ -560,6 +640,11 @@ public partial class MainWindow : Window
 
             _latestReports = results.Where(r => r.IsInstalled).ToList();
             _lastRefreshedAt = DateTimeOffset.Now;
+            _lastRefreshStartedAt = startedAt;
+            foreach (var report in _latestReports)
+            {
+                _burnRates.Record(report);
+            }
 
             RenderReports();
             UpdateTrayTooltip();
@@ -615,6 +700,7 @@ public partial class MainWindow : Window
 
     private void RenderReports()
     {
+        UpdateTaskbarPanel();
         CardsHost.Children.Clear();
         CompactStrip.Children.Clear();
 
@@ -682,23 +768,16 @@ public partial class MainWindow : Window
                 RenderSettingsPanel();
             })));
 
-        SettingsPrefsHost.Children.Add(BuildPrefRow("Layout",
-            BuildOptionPill("Cards", !_settings.IsCollapsed, () =>
-            {
-                _settings.IsCollapsed = false;
-                SettingsService.Save(_settings);
-                ApplyUiStateFromSettings();
-                SyncTrayMenuChecks();
-                RenderSettingsPanel();
-            }),
-            BuildOptionPill("Compact", _settings.IsCollapsed, () =>
-            {
-                _settings.IsCollapsed = true;
-                SettingsService.Save(_settings);
-                ApplyUiStateFromSettings();
-                SyncTrayMenuChecks();
-                RenderSettingsPanel();
-            })));
+        var layoutPills = new List<System.Windows.Controls.Button>
+        {
+            BuildOptionPill("Cards", !UsesTaskbarPanel && !_settings.IsCollapsed, () => ChooseFloatingLayout(isCollapsed: false)),
+            BuildOptionPill("Compact", !UsesTaskbarPanel && _settings.IsCollapsed, () => ChooseFloatingLayout(isCollapsed: true))
+        };
+        if (TaskbarLocator.IsSupported)
+        {
+            layoutPills.Add(BuildOptionPill("Taskbar", UsesTaskbarPanel, () => SetTaskbarPanel(true)));
+        }
+        SettingsPrefsHost.Children.Add(BuildPrefRow("Layout", [.. layoutPills]));
 
         SettingsPrefsHost.Children.Add(BuildPrefRow("Pin Mode",
             BuildOptionPill("Float", _settings.PinMode == WidgetPinMode.Float, () => SetPinMode(WidgetPinMode.Float)),

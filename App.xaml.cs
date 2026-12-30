@@ -1,6 +1,7 @@
 using System.IO;
 using System.Threading;
 using System.Windows;
+using System.Windows.Interop;
 using CliUsageWidget.Services;
 
 namespace CliUsageWidget;
@@ -48,7 +49,9 @@ public partial class App : System.Windows.Application
 
         _mainWindow = new MainWindow();
         MainWindow = _mainWindow;
-        _mainWindow.Show();
+        new WindowInteropHelper(_mainWindow).EnsureHandle();
+        _mainWindow.Start();
+        if (!_mainWindow.UsesTaskbarPanel) _mainWindow.Show();
 
         StartWakeListener(_wakeListenerCts.Token);
     }

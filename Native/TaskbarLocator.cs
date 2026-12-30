@@ -64,8 +64,10 @@ public static class TaskbarLocator
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindow(string className, string? windowName);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string? windowName);
+    private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr param);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc callback, IntPtr param);
 
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
@@ -121,19 +123,22 @@ public static class TaskbarLocator
             var taskbar = FindTaskbar();
             if (taskbar == IntPtr.Zero || !GetWindowRect(taskbar, out var taskbarRect)) return null;
 
-            var tray = FindWindowEx(taskbar, IntPtr.Zero, "TrayNotifyWnd", null);
-            if (tray == IntPtr.Zero || !GetWindowRect(tray, out var trayRect)) return null;
-
             Rectangle? widgets = null, start = null;
+            var trayLeft = taskbarRect.Right;
             var buttons = new List<Rectangle>();
-            var found = AutomationElement.FromHandle(taskbar).FindAll(
+            var found = AutomationElement.FromHandle(FindButtonHost(taskbar)).FindAll(
                 TreeScope.Descendants,
                 new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
 
             foreach (AutomationElement element in found)
             {
                 var bounds = element.Current.BoundingRectangle;
-                if (bounds.IsEmpty || bounds.Left >= trayRect.Left) continue;
+                if (bounds.IsEmpty) continue;
+                if (element.Current.ClassName.StartsWith("SystemTray.", StringComparison.Ordinal))
+                {
+                    trayLeft = Math.Min(trayLeft, (int)bounds.Left);
+                    continue;
+                }
 
                 var button = Rectangle.FromLTRB((int)bounds.Left, (int)bounds.Top, (int)Math.Ceiling(bounds.Right), (int)bounds.Bottom);
                 buttons.Add(button);
@@ -144,11 +149,11 @@ public static class TaskbarLocator
                 }
             }
 
-            // Without Start the read is incomplete, and an incomplete read could put the panel over a button
-            if (start is null) return null;
+            // Without Start or the tray the read is incomplete, and could put the panel over a button
+            if (start is null || trayLeft == taskbarRect.Right) return null;
 
             var isCentered = Registry.GetValue(AdvancedKeyPath, "TaskbarAl", 1) is not 0;
-            return new TaskbarSnapshot(taskbarRect.ToRectangle(), isCentered, widgets, start, trayRect.Left, buttons);
+            return new TaskbarSnapshot(taskbarRect.ToRectangle(), isCentered, widgets, start, trayLeft, buttons);
         }
         catch (Exception ex) when (ex is ElementNotAvailableException or COMException or InvalidOperationException or TimeoutException)
         {
@@ -180,6 +185,22 @@ public static class TaskbarLocator
     }
 
     private static IntPtr FindTaskbar() => FindWindow("Shell_TrayWnd", null);
+
+    /// <summary>
+    /// The taskbar's child window that holds its buttons. The taskbar itself reports no buttons while Start is
+    /// open, and goes on doing so afterwards for as long as it keeps the focus.
+    /// </summary>
+    private static IntPtr FindButtonHost(IntPtr taskbar)
+    {
+        var host = taskbar;
+        EnumChildWindows(taskbar, (child, _) =>
+        {
+            if (ClassNameOf(child) != "Windows.UI.Input.InputSite.WindowClass") return true;
+            host = child;
+            return false;
+        }, IntPtr.Zero);
+        return host;
+    }
 
     private static bool IsAutoHideOn()
     {

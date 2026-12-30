@@ -63,6 +63,9 @@ public static class WindowInterop
     [DllImport("user32.dll")]
     public static extern bool UnhookWinEvent(IntPtr hook);
 
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr hwnd);
+
     /// <summary>
     /// Calls back on this thread whenever another window comes to the front.
     /// The caller must keep the delegate alive until it unhooks.
