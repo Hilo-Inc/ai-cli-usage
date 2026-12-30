@@ -39,6 +39,20 @@ public class PanelGaugeTests
     public void PicksPoolWithLeastSessionLeft() => Assert.Equal(18, Gauge(Pool(80), Pool(18)).SessionLeft);
 
     [Fact]
+    public void PicksPoolThatRunsOutBeforeItsReset()
+    {
+        // Lowest, but resets in 10 minutes. The others are 2 hours in: 60% used lasts 80 more minutes, 65% about 65
+        var resetsSoon = new QuotaGroup
+        {
+            FiveHour = new() { Label = "w", RemainingPercent = 30, ResetsAt = Now.AddMinutes(10) },
+            Weekly = Left(90)
+        };
+        var gauge = Gauge(resetsSoon, Pool(40), Pool(35));
+        Assert.Equal(35, gauge.SessionLeft);
+        Assert.Equal(BurnLevel.WillRunOut, gauge.Burn.Level);
+    }
+
+    [Fact]
     public void IgnoresUnknownPools() => Assert.Equal(80, Gauge(Pool(null), Pool(80)).SessionLeft);
 
     [Fact]

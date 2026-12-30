@@ -45,7 +45,8 @@ borderless topmost window aligned to it.
     ▰▰▰▰▰▰▱▱▱▱        ▰▰▰▰▰▰▰▰▰▱      ▰▰▱▱▱▱▱▱▱▱
 
 - Always % left, whatever the Left/Used toggle says (decided with the user).
-- For a CLI with several pools (agy), the pool with the least session left.
+- For a CLI with several pools (agy), the pool that runs out first before its
+  reset, otherwise the one with the least session left (decided with the user).
   Windows with unknown data are ignored, not treated as 0%.
 - Bars use the CLI accent, and the existing warning (35%) and danger (15%)
   colors.

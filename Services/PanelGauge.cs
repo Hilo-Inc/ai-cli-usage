@@ -41,15 +41,20 @@ public sealed record PanelGauge(
                 $"{report.DisplayName}: {report.ErrorMessage ?? "Unable to fetch usage"}");
         }
 
-        var tightest = report.Groups.Where(g => g.FiveHour.IsKnown).MinBy(g => g.FiveHour.RemainingPercent);
+        var (pool, burn) = report.Groups
+            .Where(g => g.FiveHour.IsKnown)
+            .Select(g => (Pool: g, Burn: tracker.Evaluate(report.CliId, g, now)))
+            .OrderBy(x => TimeUntilRunningOut(x.Burn))
+            .ThenBy(x => x.Pool.FiveHour.RemainingPercent)
+            .FirstOrDefault();
         var weekly = report.Groups.Where(g => g.Weekly.IsKnown).MinBy(g => g.Weekly.RemainingPercent)?.Weekly.RemainingPercent;
 
         return new PanelGauge(
             report.CliId,
             shortName,
             report.AccentHex,
-            tightest?.FiveHour.RemainingPercent,
-            tightest is null ? default : tracker.Evaluate(report.CliId, tightest, now),
+            pool?.FiveHour.RemainingPercent,
+            burn,
             weekly <= WeeklyWarningThreshold ? weekly : null,
             report.UpdatedAt < refreshStartedAt,
             BuildTooltip(report, tracker, now));
@@ -57,9 +62,12 @@ public sealed record PanelGauge(
 
     /// <summary>The CLI closest to running out, for when only one fits.</summary>
     public static PanelGauge? MostUrgent(IReadOnlyList<PanelGauge> gauges) => gauges
-        .OrderBy(g => g.Burn.Level == BurnLevel.WillRunOut ? g.Burn.TimeToEmpty : TimeSpan.MaxValue)
+        .OrderBy(g => TimeUntilRunningOut(g.Burn))
         .ThenBy(g => Math.Min(g.SessionLeft ?? double.MaxValue, g.WeeklyWarning ?? double.MaxValue))
         .FirstOrDefault();
+
+    private static TimeSpan TimeUntilRunningOut(BurnReading burn) =>
+        burn is { Level: BurnLevel.WillRunOut, TimeToEmpty: { } timeToEmpty } ? timeToEmpty : TimeSpan.MaxValue;
 
     private static string BuildTooltip(CliUsageReport report, BurnRateTracker tracker, DateTimeOffset now)
     {
