@@ -1,25 +1,34 @@
-# CLI Usage Widget (Windows 11)
+# CLI Usage Widget (Windows 11 & macOS)
 
-A lightweight native Windows 11 floating desktop widget (.NET 9 WPF + DWM Acrylic) that auto-detects your installed AI CLIs and displays live **5-hour session** and **weekly remaining** usage with reset countdowns.
+A lightweight native floating desktop widget that auto-detects your installed AI CLIs and displays live **5-hour session** and **weekly remaining** usage with reset countdowns.
+
+| Platform | Implementation | Source |
+| --- | --- | --- |
+| Windows 11 | .NET 9 WPF + DWM Acrylic | repository root |
+| macOS 13+ | Swift (AppKit + SwiftUI), menu bar accessory app | [`macos/`](macos) |
+
+Both apps show the same cards, themes and settings, and use the same `settings.json` format.
 
 ## Supported CLIs (Auto-Detected)
 
-- **Claude Code (`claude`)** — reads OAuth session from `~/.claude/.credentials.json` and queries Anthropic's OAuth usage endpoint (`five_hour` + `seven_day` + plan tier badge).
+- **Claude Code (`claude`)** — reads OAuth session from `~/.claude/.credentials.json` (on macOS, from the login Keychain item `Claude Code-credentials`) and queries Anthropic's OAuth usage endpoint (`five_hour` + `seven_day` + plan tier badge).
 - **Codex CLI (`codex`)** — reads OAuth session from `~/.codex/auth.json` and queries ChatGPT's WHAM usage endpoint (`primary_window` 5h + `secondary_window` 7d), with automatic fallback to local `~/.codex/sessions/**/*.jsonl` rate-limit snapshots.
 - **Antigravity (`agy`)** — runs `agy usage --json` silently in the background to display both **Gemini** and **Claude & GPT** 5-hour and weekly quota pools.
 
 ## Features
 
-- Native Windows 11 **Acrylic** backdrop with rounded corners (hidden from Alt+Tab and Taskbar)
+- Native translucent backdrop with rounded corners: Windows 11 **Acrylic** (hidden from Alt+Tab and Taskbar) or macOS **vibrancy** (no Dock icon, hidden from Cmd+Tab)
 - **In-widget Settings & Themes panel (`⚙`)** with live preview and 8 built-in themes: **Glass**, **Frost**, **Tokyo Night**, **Cyberpunk**, **Forest**, **Ocean**, **Sunset**, and **Nord**
-- Drag anywhere on the header bar to reposition (position persists across restarts)
+- Drag the header bar (Windows) or any empty part of the widget (macOS) to reposition (position persists across restarts)
 - **Pin modes**: `Float` (normal), `On Top` (always above windows), or `Desktop` (pinned behind open windows)
 - One-click **`Left` / `Used`** toggle for `% remaining` vs `% used`
 - **Compact strip** collapse mode for minimal screen footprint
-- **System tray icon** & right-click context menu (Settings & Themes, Theme switcher, Refresh, Pin Mode, Auto-Refresh Interval, Start with Windows, Reset Position, Exit)
+- **System tray icon** (Windows) / **menu bar icon** (macOS) & right-click context menu (Settings & Themes, Theme switcher, Refresh, Pin Mode, Auto-Refresh Interval, Start with Windows / Start at Login, Reset Position, Exit)
 - Hover any progress bar for exact percentages and local reset timestamps
 
-## Install Pre-Built EXE
+## Windows
+
+### Install Pre-Built EXE
 
 1. Download the latest `CliUsageWidget.exe` (or zip archive) from the [Releases](https://github.com/Hilo-Inc/ai-cli-usage/releases) page.
 2. Move it to a permanent folder of your choice (for example, `C:\Users\<you>\AppData\Local\Programs\CliUsageWidget\`).
@@ -28,14 +37,14 @@ A lightweight native Windows 11 floating desktop widget (.NET 9 WPF + DWM Acryli
    - If Windows SmartScreen appears for an unsigned binary, click **More info → Run anyway**.
 4. *(Optional)* Click the **`⚙`** icon (or right-click the widget / system tray icon) and enable **Start with Windows**.
 
-## Build from Source
+### Build from Source
 
-### Prerequisites
+#### Prerequisites
 
 - Windows 11 (Windows 10 also works, without native Acrylic/rounded DWM chrome)
 - [.NET 9 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/9.0)
 
-### Clone, Build & Run
+#### Clone, Build & Run
 
 ```powershell
 git clone https://github.com/Hilo-Inc/ai-cli-usage.git
@@ -44,7 +53,7 @@ dotnet build -c Release
 .\bin\Release\net9.0-windows\CliUsageWidget.exe
 ```
 
-### Publish a Standalone Single-File EXE
+#### Publish a Standalone Single-File EXE
 
 To produce a portable self-contained `CliUsageWidget.exe` that does not require the .NET runtime to be installed on the target machine:
 
@@ -54,10 +63,51 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 
 The standalone executable will be output to `bin\Release\net9.0-windows\win-x64\publish\CliUsageWidget.exe`.
 
+## macOS
+
+### Prerequisites
+
+- macOS 13 Ventura or later
+- Xcode 15+ or the Xcode Command Line Tools (`xcode-select --install`) for the Swift toolchain
+
+### Clone, Build & Run
+
+```bash
+git clone https://github.com/Hilo-Inc/ai-cli-usage.git
+cd ai-cli-usage/macos
+./build-app.sh
+open dist/CliUsageWidget.app
+```
+
+`build-app.sh` compiles a release build, generates the app icon, and assembles an ad-hoc signed `dist/CliUsageWidget.app` for your Mac's architecture. Run `UNIVERSAL=1 ./build-app.sh` for a universal (Apple silicon + Intel) app; that requires full Xcode. Move the app to `/Applications` before enabling **Start at Login**, so the login item points at a permanent location.
+
+The widget appears in the top-right corner and adds a three-bar icon to the menu bar. Click the menu bar icon, or right-click the widget, for the full menu. The `✕` button hides the widget; choose **Show / Bring to Front** from the menu bar icon to bring it back.
+
+### macOS Notes
+
+- **Claude Code credentials** live in the login Keychain on macOS. The widget reads them through `/usr/bin/security`, the same tool Claude Code uses, so it does not show its own Keychain prompt. If the token has expired, run `claude` once to refresh it.
+- **CLI detection** searches your `PATH` plus the usual install locations (`~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, `~/.volta/bin`, nvm's Node versions), because apps launched from Finder do not inherit your shell's `PATH`.
+- **Pin to Desktop** places the widget just above the desktop icons and behind all app windows, on every Space.
+- The app is not notarized. If you download a build rather than compiling it yourself, macOS Gatekeeper will block the first launch; allow it under **System Settings → Privacy & Security → Open Anyway**.
+
+### Development
+
+```bash
+cd macos
+swift test                                  # unit tests for parsing, formatting, settings and themes
+swift run CliUsageWidget                    # run without bundling (Start at Login is unavailable)
+swift run CliUsageWidget --snapshot out.png # render the widget to a PNG with sample data
+```
+
+`--snapshot` also accepts `--view cards|compact|settings`, `--theme <id>`, `--used`, and `--live` (query the installed CLIs instead of using sample data).
+
+The package has two targets: `CliUsageCore` (models, themes, settings, CLI detection and usage providers, with no UI dependencies) and `CliUsageWidget` (the AppKit panel, SwiftUI views and menu bar item).
+
 ## Configuration
 
 Settings (theme, window position, pin mode, display mode, and refresh interval) are saved automatically to:
 
 ```text
-%LOCALAPPDATA%\CliUsageWidget\settings.json
+Windows:  %LOCALAPPDATA%\CliUsageWidget\settings.json
+macOS:    ~/Library/Application Support/CliUsageWidget/settings.json
 ```

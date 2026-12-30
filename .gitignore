@@ -3,3 +3,6 @@ obj/
 .vs/
 *.user
 publish/
+macos/.build/
+macos/dist/
+.DS_Store
