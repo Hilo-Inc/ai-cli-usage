@@ -10,19 +10,54 @@ A lightweight native Windows 11 floating desktop widget (.NET 9 WPF + DWM Acryli
 
 ## Features
 
-- Native Windows 11 **Acrylic** dark glass backdrop with rounded corners (hidden from Alt+Tab and Taskbar)
+- Native Windows 11 **Acrylic** backdrop with rounded corners (hidden from Alt+Tab and Taskbar)
+- **In-widget Settings & Themes panel (`⚙`)** with live preview and 8 built-in themes: **Glass**, **Frost**, **Tokyo Night**, **Cyberpunk**, **Forest**, **Ocean**, **Sunset**, and **Nord**
 - Drag anywhere on the header bar to reposition (position persists across restarts)
 - **Pin modes**: `Float` (normal), `On Top` (always above windows), or `Desktop` (pinned behind open windows)
 - One-click **`Left` / `Used`** toggle for `% remaining` vs `% used`
 - **Compact strip** collapse mode for minimal screen footprint
-- **System tray icon** & right-click context menu (Refresh, Pin Mode, Auto-Refresh Interval, Start with Windows, Reset Position, Exit)
+- **System tray icon** & right-click context menu (Settings & Themes, Theme switcher, Refresh, Pin Mode, Auto-Refresh Interval, Start with Windows, Reset Position, Exit)
 - Hover any progress bar for exact percentages and local reset timestamps
 
-## Build & Run
+## Install Pre-Built EXE
+
+1. Download the latest `CliUsageWidget.exe` (or zip archive) from the [Releases](https://github.com/Hilo-Inc/ai-cli-usage/releases) page.
+2. Move it to a permanent folder of your choice (for example, `C:\Users\<you>\AppData\Local\Programs\CliUsageWidget\`).
+3. Double-click `CliUsageWidget.exe` to launch.
+   - If you downloaded a framework-dependent build and Windows prompts for a runtime, install the [.NET 9 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/9.0).
+   - If Windows SmartScreen appears for an unsigned binary, click **More info → Run anyway**.
+4. *(Optional)* Click the **`⚙`** icon (or right-click the widget / system tray icon) and enable **Start with Windows**.
+
+## Build from Source
+
+### Prerequisites
+
+- Windows 11 (Windows 10 also works, without native Acrylic/rounded DWM chrome)
+- [.NET 9 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/9.0)
+
+### Clone, Build & Run
 
 ```powershell
+git clone https://github.com/Hilo-Inc/ai-cli-usage.git
+cd ai-cli-usage
 dotnet build -c Release
 .\bin\Release\net9.0-windows\CliUsageWidget.exe
 ```
 
-Settings are saved to `%LOCALAPPDATA%\CliUsageWidget\settings.json`.
+### Publish a Standalone Single-File EXE
+
+To produce a portable self-contained `CliUsageWidget.exe` that does not require the .NET runtime to be installed on the target machine:
+
+```powershell
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+```
+
+The standalone executable will be output to `bin\Release\net9.0-windows\win-x64\publish\CliUsageWidget.exe`.
+
+## Configuration
+
+Settings (theme, window position, pin mode, display mode, and refresh interval) are saved automatically to:
+
+```text
+%LOCALAPPDATA%\CliUsageWidget\settings.json
+```
