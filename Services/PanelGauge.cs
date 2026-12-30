@@ -4,18 +4,25 @@ namespace CliUsageWidget.Services;
 
 /// <summary>What the taskbar panel shows for one CLI.</summary>
 /// <param name="SessionLeft">Percent of the session left, or null when there is no data.</param>
-/// <param name="WeeklyWarning">Percent of the week left, set only when it is low enough to warn about.</param>
+/// <param name="WeeklyLeft">Percent of the week left in the pool with the least, or null when there is no data.</param>
 public sealed record PanelGauge(
     string CliId,
     string ShortName,
     string AccentHex,
     double? SessionLeft,
     BurnReading Burn,
-    double? WeeklyWarning,
+    double? WeeklyLeft,
     bool IsStale,
-    string Tooltip)
+    string Tooltip,
+    bool ShowUsed = false)
 {
-    private const double WeeklyWarningThreshold = 15.0;
+    /// <summary>From here down, the week counts when choosing the most urgent CLI.</summary>
+    private const double LowWeek = 15.0;
+
+    /// <summary>The session percentage as shown: left or used, as chosen in the settings.</summary>
+    public double? SessionShown => ShowUsed ? 100 - SessionLeft : SessionLeft;
+
+    public double? WeeklyShown => ShowUsed ? 100 - WeeklyLeft : WeeklyLeft;
 
     public string SpeedText => Burn.Level switch
     {
@@ -25,7 +32,7 @@ public sealed record PanelGauge(
         _ => string.Empty
     };
 
-    public static PanelGauge From(CliUsageReport report, BurnRateTracker tracker, DateTimeOffset refreshStartedAt, DateTimeOffset now)
+    public static PanelGauge From(CliUsageReport report, BurnRateTracker tracker, DateTimeOffset refreshStartedAt, DateTimeOffset now, bool showUsed = false)
     {
         var shortName = report.CliId switch
         {
@@ -55,21 +62,22 @@ public sealed record PanelGauge(
             report.AccentHex,
             pool?.FiveHour.RemainingPercent,
             burn,
-            weekly <= WeeklyWarningThreshold ? weekly : null,
+            weekly,
             report.UpdatedAt < refreshStartedAt,
-            BuildTooltip(report, tracker, now));
+            BuildTooltip(report, tracker, now, showUsed),
+            showUsed);
     }
 
     /// <summary>The CLI closest to running out, for when only one fits.</summary>
     public static PanelGauge? MostUrgent(IReadOnlyList<PanelGauge> gauges) => gauges
         .OrderBy(g => TimeUntilRunningOut(g.Burn))
-        .ThenBy(g => Math.Min(g.SessionLeft ?? double.MaxValue, g.WeeklyWarning ?? double.MaxValue))
+        .ThenBy(g => Math.Min(g.SessionLeft ?? double.MaxValue, g.WeeklyLeft is <= LowWeek and { } weekly ? weekly : double.MaxValue))
         .FirstOrDefault();
 
     private static TimeSpan TimeUntilRunningOut(BurnReading burn) =>
         burn is { Level: BurnLevel.WillRunOut, TimeToEmpty: { } timeToEmpty } ? timeToEmpty : TimeSpan.MaxValue;
 
-    private static string BuildTooltip(CliUsageReport report, BurnRateTracker tracker, DateTimeOffset now)
+    private static string BuildTooltip(CliUsageReport report, BurnRateTracker tracker, DateTimeOffset now, bool showUsed)
     {
         var lines = new List<string> { report.DisplayName };
         foreach (var group in report.Groups)
@@ -80,13 +88,13 @@ public sealed record PanelGauge(
                 lines.Add(group.GroupName);
             }
 
-            lines.Add(Describe("Session", group.FiveHour));
+            lines.Add(Describe("Session", group.FiveHour, showUsed));
             var burn = tracker.Evaluate(report.CliId, group, now);
             if (burn is { Level: BurnLevel.WillRunOut, TimeToEmpty: { } timeToEmpty })
             {
                 lines.Add($"Runs out in about {FormatDuration(timeToEmpty)} at this pace");
             }
-            lines.Add(Describe("Weekly", group.Weekly));
+            lines.Add(Describe("Weekly", group.Weekly, showUsed));
         }
 
         lines.Add(string.Empty);
@@ -94,8 +102,8 @@ public sealed record PanelGauge(
         return string.Join("\n", lines);
     }
 
-    private static string Describe(string label, QuotaWindow window) => window.IsKnown
-        ? $"{label}: {window.RemainingPercent:0.#}% left · {window.FormatResetLocalTime()}"
+    private static string Describe(string label, QuotaWindow window, bool showUsed) => window.IsKnown
+        ? $"{label}: {(showUsed ? $"{window.UsedPercent:0.#}% used" : $"{window.RemainingPercent:0.#}% left")} · {window.FormatResetLocalTime()}"
         : $"{label}: no data";
 
     private static string FormatDuration(TimeSpan duration)

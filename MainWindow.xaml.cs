@@ -534,7 +534,7 @@ public partial class MainWindow : Window
     {
         if (_taskbarPanel is null) return;
         var now = DateTimeOffset.Now;
-        _taskbarPanel.Update([.. _latestReports.Select(r => PanelGauge.From(r, _burnRates, _lastRefreshStartedAt, now))], _theme);
+        _taskbarPanel.Update([.. _latestReports.Select(r => PanelGauge.From(r, _burnRates, _lastRefreshStartedAt, now, _settings.ShowUsedInsteadOfRemaining))], _theme);
     }
 
     private void SetPinMode(WidgetPinMode mode)

@@ -22,17 +22,16 @@ public partial class TaskbarPanelWindow : Window
 {
     private const string PersonalizeKeyPath = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     private const double SideMargin = 8;
-    private const double GaugeSpacing = 16;
 
-    private readonly record struct Density(double BarWidth, bool UseDots, bool OnlyMostUrgent);
+    private readonly record struct Density(double BarWidth, double Spacing, bool UseDots, bool OnlyMostUrgent);
 
     // Roomiest first
     private static readonly Density[] Densities =
     [
-        new(72, false, false),
-        new(44, false, false),
-        new(44, true, false),
-        new(44, true, true)
+        new(72, 16, false, false),
+        new(44, 12, false, false),
+        new(44, 12, true, false),
+        new(44, 12, true, true)
     ];
 
     private readonly IntPtr _hwnd;
@@ -194,7 +193,7 @@ public partial class TaskbarPanelWindow : Window
         foreach (var gauge in shown)
         {
             var element = BuildGauge(gauge, density, colors, neutral);
-            if (content.Children.Count > 0) element.Margin = new Thickness(GaugeSpacing, 0, 0, 0);
+            if (content.Children.Count > 0) element.Margin = new Thickness(density.Spacing, 0, 0, 0);
             content.Children.Add(element);
         }
 
@@ -210,13 +209,15 @@ public partial class TaskbarPanelWindow : Window
         var dangerBrush = colors.CreateBrush(colors.DangerTextHex);
         var warningBrush = colors.CreateBrush(colors.WarningTextHex);
 
-        var (textBrush, barBrush) = gauge.SessionLeft switch
+        (MediaBrush Text, MediaBrush Bar) BrushesFor(double? left) => left switch
         {
             null => (mutedBrush, colors.CreateBrush(colors.UnknownBarHex)),
             <= 15 => (dangerBrush, colors.CreateBrush(colors.DangerBarHex)),
             <= 35 => (warningBrush, colors.CreateBrush(colors.WarningBarHex)),
             _ => (neutralBrush, accentBrush)
         };
+        var session = BrushesFor(gauge.SessionLeft);
+        var weekly = BrushesFor(gauge.WeeklyLeft);
 
         var line = new StackPanel { Orientation = Orientation.Horizontal };
         line.Children.Add(density.UseDots
@@ -230,7 +231,9 @@ public partial class TaskbarPanelWindow : Window
             }
             : Text(gauge.ShortName, neutralBrush));
 
-        line.Children.Add(Spaced(Text(gauge.SessionLeft is { } left ? $"{left:0}%" : "—", textBrush, FontWeights.SemiBold)));
+        line.Children.Add(Spaced(Text(FormatPercent(gauge.SessionShown), session.Text, FontWeights.SemiBold)));
+        line.Children.Add(Spaced(Text("/", mutedBrush), 3));
+        line.Children.Add(Spaced(Text(FormatPercent(gauge.WeeklyShown), weekly.Text, FontWeights.SemiBold), 3));
         if (gauge.SpeedText.Length > 0)
         {
             var speedBrush = gauge.Burn.Level switch
@@ -241,29 +244,6 @@ public partial class TaskbarPanelWindow : Window
             };
             line.Children.Add(Spaced(Text(gauge.SpeedText, speedBrush, FontWeights.SemiBold)));
         }
-        if (gauge.WeeklyWarning is { } weekly)
-        {
-            line.Children.Add(Spaced(Text($"wk {weekly:0}%", dangerBrush, FontWeights.SemiBold)));
-        }
-
-        var bar = new Grid
-        {
-            Width = density.BarWidth,
-            Height = 4,
-            Margin = new Thickness(0, 3, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Left
-        };
-        bar.Children.Add(new Border { Background = new SolidColorBrush(neutral) { Opacity = 0.2 }, CornerRadius = new CornerRadius(2) });
-        if (gauge.SessionLeft is > 0 and { } percent)
-        {
-            bar.Children.Add(new Border
-            {
-                Width = Math.Max(2, density.BarWidth * Math.Min(percent, 100) / 100),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Background = barBrush,
-                CornerRadius = new CornerRadius(2)
-            });
-        }
 
         var element = new StackPanel
         {
@@ -273,16 +253,42 @@ public partial class TaskbarPanelWindow : Window
         };
         ToolTipService.SetPlacement(element, PlacementMode.Top);
         element.Children.Add(line);
-        element.Children.Add(bar);
+        element.Children.Add(BuildBar(gauge.SessionShown, session.Bar, density.BarWidth, neutral));
+        element.Children.Add(BuildBar(gauge.WeeklyShown, weekly.Bar, density.BarWidth, neutral));
         return element;
     }
+
+    private static Grid BuildBar(double? percent, MediaBrush fill, double width, MediaColor neutral)
+    {
+        var bar = new Grid
+        {
+            Width = width,
+            Height = 4,
+            Margin = new Thickness(0, 3, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        bar.Children.Add(new Border { Background = new SolidColorBrush(neutral) { Opacity = 0.2 }, CornerRadius = new CornerRadius(2) });
+        if (percent is > 0 and { } filled)
+        {
+            bar.Children.Add(new Border
+            {
+                Width = Math.Max(2, width * Math.Min(filled, 100) / 100),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Background = fill,
+                CornerRadius = new CornerRadius(2)
+            });
+        }
+        return bar;
+    }
+
+    private static string FormatPercent(double? percent) => percent is { } known ? $"{known:0}%" : "—";
 
     private static TextBlock Text(string text, MediaBrush brush, FontWeight? weight = null) =>
         new() { Text = text, Foreground = brush, FontWeight = weight ?? FontWeights.Normal };
 
-    private static TextBlock Spaced(TextBlock text)
+    private static TextBlock Spaced(TextBlock text, double gap = 5)
     {
-        text.Margin = new Thickness(5, 0, 0, 0);
+        text.Margin = new Thickness(gap, 0, 0, 0);
         return text;
     }
 }

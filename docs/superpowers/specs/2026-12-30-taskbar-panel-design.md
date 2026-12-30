@@ -10,7 +10,7 @@ being used up.
 
 ## Goals
 
-- Session % left for every installed CLI, always visible, no hover needed.
+- Session usage for every installed CLI, always visible, no hover needed.
 - A speed indicator that says whether the session will last until its reset.
 - No screen space taken from other windows.
 
@@ -41,16 +41,22 @@ borderless topmost window aligned to it.
 
 ## What it shows
 
-    Claude 62% ››     Codex 91% ›     agy 18% ››› 40m
-    ▰▰▰▰▰▰▱▱▱▱        ▰▰▰▰▰▰▰▰▰▱      ▰▰▱▱▱▱▱▱▱▱
+    Claude 62% / 80% ››     Codex 91% / 70% ›     agy 18% / 50% ››› 40m
+    ▰▰▰▰▰▰▱▱▱▱              ▰▰▰▰▰▰▰▰▰▱            ▰▰▱▱▱▱▱▱▱▱
+    ▰▰▰▰▰▰▰▰▱▱              ▰▰▰▰▰▰▰▱▱▱            ▰▰▰▰▰▱▱▱▱▱
 
-- Always % left, whatever the Left/Used toggle says (decided with the user).
+- Session / week, with the session bar above the weekly bar (weekly added at the
+  user's request; the first version only flagged a low week as `wk 8%`). Arrows
+  are about the session. The week is the pool with the least left.
+
+- % left or % used, following the Left/Used toggle (decided with the user after
+  trying it; first version always showed % left). Colors and arrows always go
+  by what is left.
 - For a CLI with several pools (agy), the pool that runs out first before its
   reset, otherwise the one with the least session left (decided with the user).
   Windows with unknown data are ignored, not treated as 0%.
 - Bars use the CLI accent, and the existing warning (35%) and danger (15%)
-  colors.
-- At 15% weekly left or less, the gauge adds `wk 8%` in the danger color.
+  colors, each by its own percentage.
 - No data shows `—`. Cached data is dimmed.
 - Hover shows every pool, weekly figures, reset times, and the projection.
 - Transparent background. Text follows the Windows taskbar's light or dark

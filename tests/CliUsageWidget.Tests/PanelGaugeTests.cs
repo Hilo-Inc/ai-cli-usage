@@ -71,12 +71,11 @@ public class PanelGaugeTests
     }
 
     [Fact]
-    public void WeeklyWarning_AtFifteen()
+    public void WeeklyLeft_IsLowestKnownWeek()
     {
-        Assert.Equal(15, Gauge(Pool(80, 15)).WeeklyWarning);
-        Assert.Null(Gauge(Pool(80, 16)).WeeklyWarning);
-        Assert.Null(Gauge(Pool(80, null)).WeeklyWarning);
-        Assert.Equal(8, Gauge(Pool(20, 60), Pool(80, 8)).WeeklyWarning);
+        Assert.Equal(90, Gauge(Pool(80, 90)).WeeklyLeft);
+        Assert.Null(Gauge(Pool(80, null)).WeeklyLeft);
+        Assert.Equal(8, Gauge(Pool(20, 60), Pool(80, 8)).WeeklyLeft);
     }
 
     [Fact]
@@ -109,6 +108,32 @@ public class PanelGaugeTests
     }
 
     [Fact]
+    public void ShowUsed_SwitchesEveryPercentage()
+    {
+        var gauge = PanelGauge.From(Report(Now, Pool(20, 8)), new BurnRateTracker(), Now, Now, showUsed: true);
+        Assert.Equal(80, gauge.SessionShown);
+        Assert.Equal(92, gauge.WeeklyShown);
+        Assert.Contains("Session: 80% used", gauge.Tooltip);
+        Assert.Contains("Weekly: 92% used", gauge.Tooltip);
+        // Colors and urgency still go by what is left
+        Assert.Equal(20, gauge.SessionLeft);
+        Assert.Equal("››› 30m", gauge.SpeedText);
+    }
+
+    [Fact]
+    public void ShowLeft_ShowsWhatIsLeft()
+    {
+        var gauge = Gauge(Pool(20, 8));
+        Assert.Equal(20, gauge.SessionShown);
+        Assert.Equal(8, gauge.WeeklyShown);
+        Assert.Contains("Session: 20% left", gauge.Tooltip);
+    }
+
+    [Fact]
+    public void ShowUsed_NoData_StaysUnknown() =>
+        Assert.Null(PanelGauge.From(Report(Now, Pool(null)), new BurnRateTracker(), Now, Now, showUsed: true).SessionShown);
+
+    [Fact]
     public void MostUrgent_PrefersRunningOutSoonest()
     {
         var low = Sample("low", 5);
@@ -125,5 +150,13 @@ public class PanelGaugeTests
         var unknown = Sample("unknown", null);
         Assert.Same(weekly, PanelGauge.MostUrgent([unknown, healthy, weekly]));
         Assert.Null(PanelGauge.MostUrgent([]));
+    }
+
+    [Fact]
+    public void MostUrgent_IgnoresWeekThatIsNotLow()
+    {
+        var session = Sample("session", 50, weekly: 90);
+        var weekly = Sample("weekly", 90, weekly: 30);
+        Assert.Same(session, PanelGauge.MostUrgent([weekly, session]));
     }
 }

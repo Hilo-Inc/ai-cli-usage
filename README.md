@@ -31,9 +31,9 @@ Both apps show the same cards, themes and settings, and use the same `settings.j
 - **Pin modes**: `Float` (normal), `On Top` (always above windows), or `Desktop` (pinned behind open windows)
 - One-click **`Left` / `Used`** toggle for `% remaining` vs `% used`
 - **Compact strip** collapse mode for minimal screen footprint
-- **Taskbar panel** (Windows 11): session % left for each CLI in the free space of the taskbar
+- **Taskbar panel** (Windows 11): session and weekly usage for each CLI in the free space of the taskbar (`20% / 10%`, session bar above weekly bar), as `% left` or `% used` like the rest of the widget
   - `›` lasts comfortably until the reset, `››` will be close, `›››` runs out before the reset, with the time until empty; no arrow while idle
-  - `wk 8%` appears when 15% or less of the weekly limit is left
+  - Each percentage and bar turns to the warning color at 35% left and the danger color at 15%
   - Hover for details, left-click to show or hide the full widget, right-click for the menu
   - Hides for fullscreen apps, and while Start is open because Windows then raises the taskbar above other windows
 - **System tray icon** (Windows) / **menu bar icon** (macOS) & right-click context menu (Settings & Themes, Theme switcher, Refresh, Pin Mode, Auto-Refresh Interval, Start with Windows / Start at Login, Reset Position, Exit)
