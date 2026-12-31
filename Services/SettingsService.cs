@@ -21,6 +21,28 @@ public sealed class WidgetSettings
     public bool ShowTaskbarPanel { get; set; }
     public int RefreshIntervalSeconds { get; set; } = 180;
     public string ThemeId { get; set; } = Models.WidgetThemes.DefaultThemeId;
+    public Dictionary<string, string> CliLabels { get => _cliLabels; set => _cliLabels = value ?? []; }
+    public List<string> HiddenClis { get => _hiddenClis; set => _hiddenClis = value ?? []; }
+
+    private Dictionary<string, string> _cliLabels = [];
+    private List<string> _hiddenClis = [];
+
+    /// <summary>The user's own name for a CLI, or null to use the default.</summary>
+    public string? LabelFor(string cliId) => CliLabels.GetValueOrDefault(cliId);
+
+    public void SetLabel(string cliId, string label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) CliLabels.Remove(cliId);
+        else CliLabels[cliId] = label.Trim();
+    }
+
+    public bool IsVisible(string cliId) => !HiddenClis.Contains(cliId);
+
+    public void SetVisible(string cliId, bool visible)
+    {
+        HiddenClis.Remove(cliId);
+        if (!visible) HiddenClis.Add(cliId);
+    }
 }
 
 public static class SettingsService

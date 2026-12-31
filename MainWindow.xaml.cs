@@ -530,11 +530,17 @@ public partial class MainWindow : Window
         _taskbarPanel = null;
     }
 
+    private List<CliUsageReport> VisibleReports => [.. _latestReports.Where(r => _settings.IsVisible(r.CliId))];
+
+    private string FullName(CliUsageReport report) => _settings.LabelFor(report.CliId) ?? report.DisplayName;
+
+    private string ShortName(CliUsageReport report) => _settings.LabelFor(report.CliId) ?? report.ShortName;
+
     private void UpdateTaskbarPanel()
     {
         if (_taskbarPanel is null) return;
         var now = DateTimeOffset.Now;
-        _taskbarPanel.Update([.. _latestReports.Select(r => PanelGauge.From(r, _burnRates, _lastRefreshStartedAt, now, _settings.ShowUsedInsteadOfRemaining))], _theme);
+        _taskbarPanel.Update([.. VisibleReports.Select(r => PanelGauge.From(r, _burnRates, _lastRefreshStartedAt, now, _settings.ShowUsedInsteadOfRemaining, _settings.LabelFor(r.CliId)))], _theme);
     }
 
     private void SetPinMode(WidgetPinMode mode)
@@ -635,6 +641,7 @@ public partial class MainWindow : Window
             var tasks = _providers.Select(p => FetchSafeAsync(p, cts.Token)).ToArray();
             var results = await Task.WhenAll(tasks);
 
+            var knownClis = _latestReports.Select(r => r.CliId).ToList();
             _latestReports = results.Where(r => r.IsInstalled).ToList();
             _lastRefreshedAt = DateTimeOffset.Now;
             _lastRefreshStartedAt = startedAt;
@@ -645,6 +652,9 @@ public partial class MainWindow : Window
 
             RenderReports();
             UpdateTrayTooltip();
+
+            // Only when the list of CLIs changed, because it would interrupt typing a name
+            if (_isSettingsOpen && !knownClis.SequenceEqual(_latestReports.Select(r => r.CliId))) RenderSettingsPanel();
         }
         finally
         {
@@ -701,8 +711,19 @@ public partial class MainWindow : Window
         CardsHost.Children.Clear();
         CompactStrip.Children.Clear();
 
-        if (_latestReports.Count == 0)
+        var reports = VisibleReports;
+        if (reports.Count == 0)
         {
+            var emptyText = _latestReports.Count > 0
+                ? "All CLIs are hidden. Show one again in Settings (⚙)."
+                : "No supported AI CLIs detected (claude, codex, agy).";
+            TextBlock EmptyMessage() => new()
+            {
+                Text = emptyText,
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 11.5,
+                Foreground = _theme.CreateBrush(_theme.MutedTextHex)
+            };
             var emptyCard = new Border
             {
                 Background = _theme.CreateBrush(_theme.CardBackgroundHex),
@@ -711,21 +732,16 @@ public partial class MainWindow : Window
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(14)
             };
-            emptyCard.Child = new TextBlock
-            {
-                Text = "No supported AI CLIs detected (claude, codex, agy).",
-                TextWrapping = TextWrapping.Wrap,
-                FontSize = 11.5,
-                Foreground = _theme.CreateBrush(_theme.MutedTextHex)
-            };
+            emptyCard.Child = EmptyMessage();
             CardsHost.Children.Add(emptyCard);
+            CompactStrip.Children.Add(EmptyMessage());
             return;
         }
 
-        for (var i = 0; i < _latestReports.Count; i++)
+        for (var i = 0; i < reports.Count; i++)
         {
-            var report = _latestReports[i];
-            var card = BuildCliCard(report, isLast: i == _latestReports.Count - 1);
+            var report = reports[i];
+            var card = BuildCliCard(report, isLast: i == reports.Count - 1);
             CardsHost.Children.Add(card);
 
             var chip = BuildCompactChip(report);
@@ -787,12 +803,23 @@ public partial class MainWindow : Window
             BuildOptionPill("5m", _settings.RefreshIntervalSeconds == 300, () => SetRefreshInterval(300)),
             BuildOptionPill("10m", _settings.RefreshIntervalSeconds == 600, () => SetRefreshInterval(600))));
 
-        SettingsPrefsHost.Children.Add(new Border
+        SettingsPrefsHost.Children.Add(BuildSettingsDivider());
+
+        foreach (var report in _latestReports)
         {
-            Height = 1,
-            Background = _theme.CreateBrush(_theme.DividerHex),
-            Margin = new Thickness(0, 5, 0, 7)
-        });
+            var isVisible = _settings.IsVisible(report.CliId);
+            var visibilityPill = BuildOptionPill(isVisible ? "Visible" : "Hidden", isVisible, () =>
+            {
+                _settings.SetVisible(report.CliId, !isVisible);
+                ApplyCliPreferences();
+                RenderSettingsPanel();
+            });
+            visibilityPill.MinWidth = 58;
+            visibilityPill.ToolTip = isVisible ? $"Hide {report.ShortName}" : $"Show {report.ShortName}";
+            SettingsPrefsHost.Children.Add(BuildPrefRow(report.ShortName, BuildLabelBox(report), visibilityPill));
+        }
+
+        if (_latestReports.Count > 0) SettingsPrefsHost.Children.Add(BuildSettingsDivider());
 
         var autoStartEnabled = SettingsService.IsAutoStartEnabled();
         var bottomRow = new Grid();
@@ -945,7 +972,64 @@ public partial class MainWindow : Window
         return wrapper;
     }
 
-    private UIElement BuildPrefRow(string label, params System.Windows.Controls.Button[] options)
+    private Border BuildSettingsDivider() => new()
+    {
+        Height = 1,
+        Background = _theme.CreateBrush(_theme.DividerHex),
+        Margin = new Thickness(0, 5, 0, 7)
+    };
+
+    private void ApplyCliPreferences()
+    {
+        SettingsService.Save(_settings);
+        RenderReports();
+        UpdateTrayTooltip();
+    }
+
+    /// <summary>Renames the CLI everywhere while typing. Empty means the default name.</summary>
+    private Grid BuildLabelBox(CliUsageReport report)
+    {
+        var box = new System.Windows.Controls.TextBox
+        {
+            Text = _settings.LabelFor(report.CliId) ?? string.Empty,
+            MaxLength = 20,
+            FontSize = 10.5,
+            Padding = new Thickness(5, 2, 5, 2),
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Background = _theme.CreateBrush(_theme.ChipBackgroundHex),
+            BorderBrush = _theme.CreateBrush(_theme.ChipBorderHex),
+            Foreground = _theme.CreateBrush(_theme.PrimaryTextHex),
+            CaretBrush = _theme.CreateBrush(_theme.PrimaryTextHex),
+            ToolTip = $"Your own name for {report.DisplayName}. Leave empty for the default."
+        };
+        System.Windows.Automation.AutomationProperties.SetName(box, $"Name for {report.ShortName}");
+
+        var hint = new TextBlock
+        {
+            Text = "Custom name",
+            FontSize = 10.5,
+            Foreground = _theme.CreateBrush(_theme.MutedTextHex),
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false
+        };
+        void ShowHint() => hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ShowHint();
+
+        box.TextChanged += (_, _) =>
+        {
+            ShowHint();
+            _settings.SetLabel(report.CliId, box.Text);
+            ApplyCliPreferences();
+        };
+
+        var host = new Grid { Width = 130 };
+        host.Children.Add(box);
+        host.Children.Add(hint);
+        return host;
+    }
+
+    private UIElement BuildPrefRow(string label, params FrameworkElement[] options)
     {
         var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(60) });
@@ -1040,7 +1124,7 @@ public partial class MainWindow : Window
 
         var title = new TextBlock
         {
-            Text = report.DisplayName,
+            Text = FullName(report),
             FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Display, Segoe UI"),
             FontSize = 12.5,
             FontWeight = FontWeights.SemiBold,
@@ -1245,7 +1329,7 @@ public partial class MainWindow : Window
         if (!report.IsSuccess || report.Groups.Count == 0)
         {
             summary = "err";
-            tooltip = $"{report.DisplayName}: {report.ErrorMessage ?? "Error"}";
+            tooltip = $"{FullName(report)}: {report.ErrorMessage ?? "Error"}";
         }
         else
         {
@@ -1255,7 +1339,7 @@ public partial class MainWindow : Window
             var pw = showUsed ? worstWk.UsedPercent : worstWk.RemainingPercent;
             summary = $"{Math.Round(p5):0}% / {Math.Round(pw):0}%";
 
-            var lines = new List<string> { $"{report.DisplayName} ({(showUsed ? "% used" : "% left")})" };
+            var lines = new List<string> { $"{FullName(report)} ({(showUsed ? "% used" : "% left")})" };
             foreach (var g in report.Groups)
             {
                 var prefix = string.IsNullOrWhiteSpace(g.GroupName) ? "" : $"{g.GroupName}: ";
@@ -1265,14 +1349,6 @@ public partial class MainWindow : Window
             }
             tooltip = string.Join("\n", lines);
         }
-
-        var shortTitle = report.CliId switch
-        {
-            "claude" => "Claude",
-            "codex" => "Codex",
-            "agy" => "agy",
-            _ => report.DisplayName
-        };
 
         var chip = new Border
         {
@@ -1296,7 +1372,7 @@ public partial class MainWindow : Window
         });
         sp.Children.Add(new TextBlock
         {
-            Text = $"{shortTitle} ",
+            Text = $"{ShortName(report)} ",
             FontSize = 11,
             Foreground = _theme.CreateBrush(_theme.SecondaryTextHex),
             VerticalAlignment = VerticalAlignment.Center
@@ -1347,13 +1423,12 @@ public partial class MainWindow : Window
     {
         if (_trayIcon is null) return;
         var parts = new List<string>();
-        foreach (var r in _latestReports)
+        foreach (var r in VisibleReports)
         {
             if (r.IsSuccess && r.Groups.Count > 0)
             {
                 var g = r.Groups[0];
-                var shortName = r.CliId switch { "claude" => "Claude", "codex" => "Codex", "agy" => "agy", _ => r.CliId };
-                parts.Add($"{shortName} {Math.Round(g.FiveHour.RemainingPercent):0}%/{Math.Round(g.Weekly.RemainingPercent):0}%");
+                parts.Add($"{ShortName(r)} {Math.Round(g.FiveHour.RemainingPercent):0}%/{Math.Round(g.Weekly.RemainingPercent):0}%");
             }
         }
 

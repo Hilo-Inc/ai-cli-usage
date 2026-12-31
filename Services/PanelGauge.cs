@@ -32,20 +32,15 @@ public sealed record PanelGauge(
         _ => string.Empty
     };
 
-    public static PanelGauge From(CliUsageReport report, BurnRateTracker tracker, DateTimeOffset refreshStartedAt, DateTimeOffset now, bool showUsed = false)
+    public static PanelGauge From(CliUsageReport report, BurnRateTracker tracker, DateTimeOffset refreshStartedAt, DateTimeOffset now, bool showUsed = false, string? label = null)
     {
-        var shortName = report.CliId switch
-        {
-            "claude" => "Claude",
-            "codex" => "Codex",
-            "agy" => "agy",
-            _ => report.DisplayName
-        };
+        var shortName = label ?? report.ShortName;
+        var fullName = label ?? report.DisplayName;
 
         if (!report.IsSuccess)
         {
             return new PanelGauge(report.CliId, shortName, report.AccentHex, null, default, null, false,
-                $"{report.DisplayName}: {report.ErrorMessage ?? "Unable to fetch usage"}");
+                $"{fullName}: {report.ErrorMessage ?? "Unable to fetch usage"}");
         }
 
         var (pool, burn) = report.Groups
@@ -64,7 +59,7 @@ public sealed record PanelGauge(
             burn,
             weekly,
             report.UpdatedAt < refreshStartedAt,
-            BuildTooltip(report, tracker, now, showUsed),
+            BuildTooltip(report, fullName, tracker, now, showUsed),
             showUsed);
     }
 
@@ -77,9 +72,9 @@ public sealed record PanelGauge(
     private static TimeSpan TimeUntilRunningOut(BurnReading burn) =>
         burn is { Level: BurnLevel.WillRunOut, TimeToEmpty: { } timeToEmpty } ? timeToEmpty : TimeSpan.MaxValue;
 
-    private static string BuildTooltip(CliUsageReport report, BurnRateTracker tracker, DateTimeOffset now, bool showUsed)
+    private static string BuildTooltip(CliUsageReport report, string title, BurnRateTracker tracker, DateTimeOffset now, bool showUsed)
     {
-        var lines = new List<string> { report.DisplayName };
+        var lines = new List<string> { title };
         foreach (var group in report.Groups)
         {
             if (!string.IsNullOrWhiteSpace(group.GroupName))

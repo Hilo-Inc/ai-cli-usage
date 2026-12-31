@@ -116,6 +116,14 @@ public sealed class CliUsageReport
 {
     public string CliId { get; init; } = string.Empty;
     public string DisplayName { get; init; } = string.Empty;
+    /// <summary>The default name where space is short.</summary>
+    public string ShortName => CliId switch
+    {
+        "claude" => "Claude",
+        "codex" => "Codex",
+        "agy" => "agy",
+        _ => DisplayName
+    };
     public string PlanBadge { get; init; } = string.Empty;
     public string AccentHex { get; init; } = "#4F8CFF";
     public bool IsInstalled { get; init; }

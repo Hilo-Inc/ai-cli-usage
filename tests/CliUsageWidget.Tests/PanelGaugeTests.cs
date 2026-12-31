@@ -62,6 +62,14 @@ public class PanelGaugeTests
     public void ShortName_MatchesCompactStrip() => Assert.Equal("agy", Gauge(Pool(80)).ShortName);
 
     [Fact]
+    public void CustomLabel_ReplacesNameAndTooltipTitle()
+    {
+        var gauge = PanelGauge.From(Report(Now, Pool(80)), new BurnRateTracker(), Now, Now, label: "Home");
+        Assert.Equal("Home", gauge.ShortName);
+        Assert.StartsWith("Home\n", gauge.Tooltip);
+    }
+
+    [Fact]
     public void FailedReport_IsNullWithError()
     {
         var report = new CliUsageReport { CliId = "claude", DisplayName = "Claude Code", IsInstalled = true, ErrorMessage = "Token expired" };

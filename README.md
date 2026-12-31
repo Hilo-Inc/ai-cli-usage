@@ -42,6 +42,7 @@ Both apps show the same cards, themes and settings, and use the same `settings.j
   - Each percentage and bar turns to the warning color at 35% left and the danger color at 15%
   - Hover for details, left-click to show or hide the full widget, right-click for the menu
   - Hides for fullscreen apps, and while Start is open because Windows then raises the taskbar above other windows
+- **Rename or hide CLIs** (Windows): give each CLI your own name, or hide it, in Settings; applies to the cards, compact strip, taskbar panel and tray tooltip
 - **System tray icon** (Windows) / **menu bar icon** (macOS) & right-click context menu (Settings & Themes, Theme switcher, Refresh, Pin Mode, Auto-Refresh Interval, Start with Windows / Start at Login, Reset Position, Exit)
 - Hover any progress bar for exact percentages and local reset timestamps
 
@@ -139,7 +140,7 @@ The package has two targets: `CliUsageCore` (models, themes, settings, CLI detec
 
 ## Configuration
 
-Settings (theme, layout, window position, pin mode, display mode, and refresh interval) are saved automatically to:
+Settings (theme, layout, window position, pin mode, display mode, refresh interval, and on Windows CLI names and visibility) are saved automatically to:
 
 ```text
 Windows:  %LOCALAPPDATA%\CliUsageWidget\settings.json
