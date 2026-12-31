@@ -21,6 +21,8 @@ public sealed class WidgetSettings
     public bool ShowTaskbarPanel { get; set; }
     public int RefreshIntervalSeconds { get; set; } = 180;
     public string ThemeId { get; set; } = Models.WidgetThemes.DefaultThemeId;
+    /// <summary>A TerminalChoice name. Null, or a name this platform does not know, means the default.</summary>
+    public string? Terminal { get; set; }
     public Dictionary<string, string> CliLabels { get => _cliLabels; set => _cliLabels = value ?? []; }
     public List<string> HiddenClis { get => _hiddenClis; set => _hiddenClis = value ?? []; }
 
