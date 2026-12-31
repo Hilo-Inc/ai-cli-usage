@@ -2,6 +2,9 @@ import Foundation
 
 public protocol UsageProvider: Sendable {
     var cliId: String { get }
+    nonisolated var accentHex: String { get }
+    /// The default name where space is short.
+    nonisolated var shortName: String { get }
     nonisolated func isInstalled() -> Bool
     func fetch() async -> CliUsageReport
 }
@@ -87,6 +90,8 @@ public struct ClaudeCredentials: Sendable {
 
 public actor ClaudeUsageProvider: UsageProvider {
     public nonisolated let cliId = "claude"
+    public nonisolated var accentHex: String { Self.accent }
+    public nonisolated let shortName = "Claude"
     static let displayName = "Claude Code"
     static let accent = "#E08256"
 
@@ -203,6 +208,8 @@ public actor ClaudeUsageProvider: UsageProvider {
 
 public actor CodexUsageProvider: UsageProvider {
     public nonisolated let cliId = "codex"
+    public nonisolated var accentHex: String { Self.accent }
+    public nonisolated let shortName = "Codex"
     static let displayName = "Codex CLI"
     static let accent = "#10B981"
 
@@ -343,6 +350,8 @@ public actor CodexUsageProvider: UsageProvider {
 
 public actor AgyUsageProvider: UsageProvider {
     public nonisolated let cliId = "agy"
+    public nonisolated var accentHex: String { Self.accent }
+    public nonisolated let shortName = "agy"
     static let displayName = "Antigravity"
     static let accent = "#5B9BFF"
 

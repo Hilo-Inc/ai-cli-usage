@@ -129,6 +129,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let store = self?.store else { return }
             Task { await store.refresh() }
         })
+        menu.addItem(ClosureMenuItem("Sessions…") { [weak self] in
+            self?.panelController.reveal()
+            self?.store.showSessions()
+        })
         menu.addItem(ClosureMenuItem("Settings & Themes…", key: ",") { [weak self] in
             self?.panelController.reveal()
             self?.store.isSettingsOpen = true
@@ -214,11 +218,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         store = WidgetStore(settings: settings, persists: false)
         store.isSettingsOpen = request.view == "settings"
+        if request.view == "sessions" && !request.live { store.loadDemoSessions(DemoData.sessions()) }
         panelController = WidgetPanelController(store: store, preview: true)
 
         Task {
             if request.live {
                 await store.refresh()
+                if request.view == "sessions" {
+                    store.showSessions()
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                }
             } else {
                 store.loadDemo(DemoData.reports())
             }
@@ -236,7 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
-/// `--snapshot out.png [--view cards|compact|settings] [--theme <id>] [--used] [--live]`
+/// `--snapshot out.png [--view cards|compact|settings|sessions] [--theme <id>] [--used] [--live]`
 /// renders the widget to a PNG without showing it, for checking layout and themes.
 /// Sample data is used unless `--live` is passed, which queries the installed CLIs.
 /// `--rename <cli>=<name>` and `--hide <cli>` (both repeatable) preview custom names and hidden CLIs.

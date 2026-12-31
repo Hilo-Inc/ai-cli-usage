@@ -169,7 +169,9 @@ final class WidgetPanelController: NSObject, NSWindowDelegate {
     // MARK: Visibility
 
     func reveal() {
+        let wasHidden = !panel.isVisible
         panel.orderFrontRegardless()
+        if wasHidden { store.reloadSessions() }
     }
 
     func hide() {

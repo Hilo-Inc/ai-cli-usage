@@ -17,6 +17,8 @@ public struct WidgetSettings: Codable, Equatable, Sendable {
     public var isCollapsed = false
     public var refreshIntervalSeconds = 180
     public var themeId = WidgetThemes.defaultThemeId
+    /// A `TerminalChoice` name. Nil, or a name this platform does not know, means the default.
+    public var terminal: String?
     /// The user's own names for CLIs, by CLI id.
     public var cliLabels: [String: String] = [:]
     public var hiddenClis: [String] = []
@@ -44,6 +46,7 @@ public struct WidgetSettings: Codable, Equatable, Sendable {
         case isCollapsed = "IsCollapsed"
         case refreshIntervalSeconds = "RefreshIntervalSeconds"
         case themeId = "ThemeId"
+        case terminal = "Terminal"
         case cliLabels = "CliLabels"
         case hiddenClis = "HiddenClis"
     }
@@ -60,6 +63,7 @@ public struct WidgetSettings: Codable, Equatable, Sendable {
         let interval = (try? c.decodeIfPresent(Int.self, forKey: .refreshIntervalSeconds)) ?? 180
         refreshIntervalSeconds = interval < 30 ? 180 : interval
         themeId = (try? c.decodeIfPresent(String.self, forKey: .themeId)) ?? WidgetThemes.defaultThemeId
+        terminal = try? c.decodeIfPresent(String.self, forKey: .terminal)
         cliLabels = (try? c.decodeIfPresent([String: String].self, forKey: .cliLabels)) ?? [:]
         hiddenClis = (try? c.decodeIfPresent([String].self, forKey: .hiddenClis)) ?? []
     }

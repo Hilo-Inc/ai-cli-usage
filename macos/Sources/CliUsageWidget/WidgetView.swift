@@ -17,6 +17,8 @@ struct WidgetView: View {
 
             if store.isSettingsOpen {
                 SettingsPanelView(store: store)
+            } else if store.isSessionsOpen {
+                SessionsView(store: store)
             } else if store.settings.isCollapsed {
                 CompactStripView(store: store).padding(.bottom, 4)
             } else {
@@ -62,21 +64,28 @@ private struct HeaderView: View {
             }
             .padding(.trailing, 9)
 
-            Text("CLI Usage")
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundColor(Color(hex: theme.title))
+            HeaderTab(title: "Usage", isActive: !store.isSessionsOpen, theme: theme, tip: "Usage of each CLI",
+                      action: store.showUsage)
+                .padding(.trailing, 9)
+            HeaderTab(title: "Sessions", isActive: store.isSessionsOpen, theme: theme,
+                      tip: "Saved sessions you can resume", action: store.showSessions)
 
             Spacer(minLength: 4)
 
-            PillButton(title: settings.showUsedInsteadOfRemaining ? "Used" : "Left", theme: theme,
-                       tip: settings.showUsedInsteadOfRemaining
-                           ? "Showing % used — click to show % remaining"
-                           : "Showing % remaining — click to show % used",
-                       action: store.toggleShowUsed)
-                .padding(.trailing, 3)
+            if store.isSessionsOpen {
+                IconButton(symbol: "arrow.clockwise", theme: theme, tip: "Find sessions again",
+                           action: store.reloadSessions)
+            } else {
+                PillButton(title: settings.showUsedInsteadOfRemaining ? "Used" : "Left", theme: theme,
+                           tip: settings.showUsedInsteadOfRemaining
+                               ? "Showing % used — click to show % remaining"
+                               : "Showing % remaining — click to show % used",
+                           action: store.toggleShowUsed)
+                    .padding(.trailing, 3)
 
-            IconButton(symbol: "arrow.clockwise", theme: theme, tip: "Refresh now", disabled: store.isRefreshing) {
-                Task { await store.refresh() }
+                IconButton(symbol: "arrow.clockwise", theme: theme, tip: "Refresh now", disabled: store.isRefreshing) {
+                    Task { await store.refresh() }
+                }
             }
 
             switch settings.pinMode {
@@ -97,12 +106,39 @@ private struct HeaderView: View {
                 store.isSettingsOpen.toggle()
             }
 
-            IconButton(symbol: settings.isCollapsed ? "chevron.down" : "chevron.up", theme: theme,
-                       tip: settings.isCollapsed ? "Expand cards" : "Collapse to compact strip",
+            let canExpand = settings.isCollapsed && !store.isSessionsOpen
+            IconButton(symbol: canExpand ? "chevron.down" : "chevron.up", theme: theme,
+                       tip: canExpand ? "Expand cards" : "Collapse to compact strip",
                        action: store.toggleCollapsed)
 
             IconButton(symbol: "xmark", theme: theme, tip: "Hide (reopen from the menu bar icon)", action: store.hide)
         }
+    }
+}
+
+/// "Usage" and "Sessions" in the header; the open view's name is the bright one.
+private struct HeaderTab: View {
+    let title: String
+    let isActive: Bool
+    let theme: WidgetTheme
+    let tip: String
+    let action: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(Color(hex: isActive ? theme.title : (hovering ? theme.secondaryText : theme.mutedText)))
+                .fixedSize()
+                .frame(height: 26)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHoverAlways { hovering = $0 }
+        .tip(isActive ? nil : tip, theme: theme)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }
 
@@ -142,7 +178,7 @@ private struct FooterView: View {
 
 // MARK: - Buttons
 
-private struct IconButton: View {
+struct IconButton: View {
     let symbol: String
     let theme: WidgetTheme
     var tint: Color?
@@ -172,7 +208,7 @@ private struct IconButton: View {
 }
 
 /// Rounded header pill ("Left"/"Used", "Done").
-private struct PillButton: View {
+struct PillButton: View {
     let title: String
     let theme: WidgetTheme
     var tip: String?
@@ -201,7 +237,7 @@ private struct PillButton: View {
 }
 
 /// Squarer option pill used in the settings panel; highlighted when it is the active choice.
-private struct OptionPill: View {
+struct OptionPill: View {
     let title: String
     let isActive: Bool
     let theme: WidgetTheme
@@ -255,7 +291,7 @@ private struct SurfaceButtonStyle: ButtonStyle {
 
 // MARK: - Cards
 
-private struct CardSurface<Content: View>: View {
+struct CardSurface<Content: View>: View {
     let theme: WidgetTheme
     var insets = EdgeInsets(top: 9, leading: 12, bottom: 10, trailing: 12)
     @ViewBuilder var content: Content
@@ -561,6 +597,13 @@ private struct SettingsPanelView: View {
                         ForEach(WidgetStore.refreshIntervals, id: \.seconds) { interval in
                             OptionPill(title: interval.short, isActive: settings.refreshIntervalSeconds == interval.seconds,
                                        theme: theme) { store.setRefreshInterval(interval.seconds) }
+                        }
+                    }
+
+                    PrefRow(label: "Terminal", theme: theme) {
+                        ForEach(store.terminals, id: \.self) { choice in
+                            OptionPill(title: choice.rawValue, isActive: store.terminalChoice == choice, theme: theme,
+                                       tip: "Resume sessions in \(choice.rawValue)") { store.setTerminal(choice) }
                         }
                     }
 
