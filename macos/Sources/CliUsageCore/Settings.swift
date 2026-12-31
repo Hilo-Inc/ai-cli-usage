@@ -15,6 +15,8 @@ public struct WidgetSettings: Codable, Equatable, Sendable {
     public var pinMode: WidgetPinMode = .float
     public var showUsedInsteadOfRemaining = false
     public var isCollapsed = false
+    /// Named for the Windows taskbar panel; on macOS it turns on the menu bar panel.
+    public var showTaskbarPanel = false
     public var refreshIntervalSeconds = 180
     public var themeId = WidgetThemes.defaultThemeId
 
@@ -24,6 +26,7 @@ public struct WidgetSettings: Codable, Equatable, Sendable {
         case pinMode = "PinMode"
         case showUsedInsteadOfRemaining = "ShowUsedInsteadOfRemaining"
         case isCollapsed = "IsCollapsed"
+        case showTaskbarPanel = "ShowTaskbarPanel"
         case refreshIntervalSeconds = "RefreshIntervalSeconds"
         case themeId = "ThemeId"
     }
@@ -37,6 +40,7 @@ public struct WidgetSettings: Codable, Equatable, Sendable {
         pinMode = (try? c.decodeIfPresent(WidgetPinMode.self, forKey: .pinMode)) ?? .float
         showUsedInsteadOfRemaining = (try? c.decodeIfPresent(Bool.self, forKey: .showUsedInsteadOfRemaining)) ?? false
         isCollapsed = (try? c.decodeIfPresent(Bool.self, forKey: .isCollapsed)) ?? false
+        showTaskbarPanel = (try? c.decodeIfPresent(Bool.self, forKey: .showTaskbarPanel)) ?? false
         let interval = (try? c.decodeIfPresent(Int.self, forKey: .refreshIntervalSeconds)) ?? 180
         refreshIntervalSeconds = interval < 30 ? 180 : interval
         themeId = (try? c.decodeIfPresent(String.self, forKey: .themeId)) ?? WidgetThemes.defaultThemeId

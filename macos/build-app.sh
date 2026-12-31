@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION="1.0.0"
+VERSION="1.2.0"
 BUNDLE_ID="com.hilo-inc.CliUsageWidget"
 APP="dist/CliUsageWidget.app"
 

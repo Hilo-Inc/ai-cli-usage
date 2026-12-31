@@ -29,6 +29,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var cancellables = Set<AnyCancellable>()
     private var eventMonitor: Any?
 
+    /// Index into `MenuBarGauges.densities`; past the end means "plain icon".
+    private var densityIndex = 0
+    private var drawnStatus: StatusContent?
+    private var fitCheck: DispatchWorkItem?
+
+    private struct StatusContent: Equatable {
+        var panel: Bool
+        var hasLoaded: Bool
+        var densityIndex: Int
+        var themeId: String
+        var gauges: [PanelGauge]
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let snapshot = SnapshotRequest(arguments: CommandLine.arguments) {
             runSnapshot(snapshot)
@@ -51,12 +64,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.panelController.snapToDefaultCorner()
             self?.panelController.reveal()
         }
+        store.onReveal = { [weak self] in self?.panelController.reveal() }
 
         installStatusItem()
         installEventMonitor()
 
         panelController.restorePosition()
-        panelController.reveal()
+        // In the Menu Bar layout the floating widget starts hidden; clicking the menu bar panel shows it.
+        if !store.settings.showTaskbarPanel { panelController.reveal() }
         store.start()
     }
 
@@ -81,36 +96,96 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Menu bar item
 
     private func installStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = Self.statusIcon()
-        item.button?.toolTip = "CLI Usage Widget"
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         menu.delegate = self
         menu.autoenablesItems = false
-        item.menu = menu
+        item.button?.target = self
+        item.button?.action = #selector(statusItemClicked)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         statusItem = item
 
-        store.$reports
-            .sink { [weak self] _ in
-                DispatchQueue.main.async { self?.statusItem?.button?.toolTip = self?.store.menuBarSummary }
-            }
+        // Any change to reports, settings or the countdown tick may change what the item shows.
+        store.objectWillChange
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateStatusItem() } }
             .store(in: &cancellables)
+
+        // Room in the menu bar changes with the display, the Space (fullscreen hides it) and wake;
+        // start again from the roomiest form and let the fit check narrow it down.
+        let center = NotificationCenter.default
+        let workspace = NSWorkspace.shared.notificationCenter
+        let retry: @Sendable (Notification) -> Void = { [weak self] _ in
+            Task { @MainActor in self?.retryRoomiestDensity() }
+        }
+        _ = center.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main, using: retry)
+        _ = workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main, using: retry)
+        _ = workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main, using: retry)
+
+        updateStatusItem()
     }
 
-    /// Three mini quota bars in the Claude / Codex / Antigravity accent colors.
-    private static func statusIcon() -> NSImage {
-        let bars: [(y: CGFloat, fraction: CGFloat, hex: String)] = [
-            (11.5, 0.80, "#E08256"), (7.25, 0.94, "#10B981"), (3, 0.96, "#5B9BFF"),
-        ]
-        return NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
-            for bar in bars {
-                let track = NSRect(x: 2, y: bar.y, width: 14, height: 3)
-                NSColor.gray.withAlphaComponent(0.35).setFill()
-                NSBezierPath(roundedRect: track, xRadius: 1.5, yRadius: 1.5).fill()
-                NSColor(hex: bar.hex).setFill()
-                let fill = NSRect(x: track.minX, y: track.minY, width: track.width * bar.fraction, height: track.height)
-                NSBezierPath(roundedRect: fill, xRadius: 1.5, yRadius: 1.5).fill()
+    private func retryRoomiestDensity() {
+        guard densityIndex != 0 else { return }
+        densityIndex = 0
+        updateStatusItem()
+    }
+
+    private func updateStatusItem() {
+        guard let item = statusItem, let button = item.button else { return }
+        let panel = store.settings.showTaskbarPanel
+        let content = StatusContent(panel: panel, hasLoaded: store.hasLoaded, densityIndex: densityIndex, themeId: store.theme.id,
+                                    gauges: panel ? store.gauges() : [])
+
+        // In the panel layout a click toggles the widget and a right-click opens the menu;
+        // otherwise the item behaves like an ordinary menu bar menu.
+        item.menu = panel ? nil : menu
+
+        guard content != drawnStatus else { return }
+        drawnStatus = content
+
+        if panel, densityIndex < MenuBarGauges.densities.count, store.hasLoaded {
+            button.image = MenuBarGauges.image(gauges: content.gauges, density: MenuBarGauges.densities[densityIndex],
+                                               theme: store.theme)
+            button.toolTip = content.gauges.map(\.tooltip).joined(separator: "\n\n")
+                + "\n\nClick to show or hide the widget · right-click for the menu"
+        } else {
+            button.image = MenuBarGauges.icon()
+            button.toolTip = store.menuBarSummary
+        }
+
+        if panel { scheduleFitCheck() }
+    }
+
+    /// macOS silently drops menu bar items that do not fit (crowded bar, camera notch).
+    /// If that happened, fall back to a narrower form, ending at the plain icon.
+    private func scheduleFitCheck() {
+        fitCheck?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            Task { @MainActor in
+                guard let self, self.store.settings.showTaskbarPanel,
+                      self.densityIndex < MenuBarGauges.densities.count,
+                      let window = self.statusItem?.button?.window,
+                      !window.occlusionState.contains(.visible) else { return }
+                self.densityIndex += 1
+                self.updateStatusItem()
             }
-            return true
+        }
+        fitCheck = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+    }
+
+    @objc private func statusItemClicked() {
+        TooltipController.shared.hide()
+        let event = NSApp.currentEvent
+        let wantsMenu = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
+        if wantsMenu {
+            // Attaching the menu just for this click makes it open in the standard position.
+            statusItem?.menu = menu
+            statusItem?.button?.performClick(nil)
+            statusItem?.menu = nil
+        } else if panelController.isVisible {
+            panelController.hide()
+        } else {
+            panelController.reveal()
         }
     }
 
@@ -149,6 +224,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(ClosureMenuItem("Compact Strip View", checked: settings.isCollapsed) { [weak self] in
             guard let store = self?.store else { return }
             store.setCollapsed(!store.settings.isCollapsed)
+        })
+        menu.addItem(ClosureMenuItem("Menu Bar Panel", checked: settings.showTaskbarPanel) { [weak self] in
+            guard let store = self?.store else { return }
+            store.setMenuBarPanel(!store.settings.showTaskbarPanel)
         })
 
         let pin = NSMenu()
@@ -208,6 +287,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.isCollapsed = request.view == "compact"
         settings.showUsedInsteadOfRemaining = request.showUsed
 
+        settings.showTaskbarPanel = request.view == "menubar"
+
         store = WidgetStore(settings: settings, persists: false)
         store.isSettingsOpen = request.view == "settings"
         panelController = WidgetPanelController(store: store, preview: true)
@@ -221,6 +302,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // Give SwiftUI a moment to lay out and report the content height.
             try? await Task.sleep(nanoseconds: 400_000_000)
             do {
+                if request.view == "menubar" {
+                    let density = MenuBarGauges.densities[min(max(request.density, 0), MenuBarGauges.densities.count - 1)]
+                    let image = MenuBarGauges.image(gauges: store.gauges(), density: density, theme: store.theme)
+                    try MenuBarGauges.writePreview(image, dark: !request.lightBar, to: URL(fileURLWithPath: request.path))
+                    print("Wrote \(request.path)")
+                    exit(0)
+                }
                 try panelController.writeSnapshot(to: URL(fileURLWithPath: request.path))
                 print("Wrote \(request.path)")
                 exit(0)
@@ -232,15 +320,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
-/// `--snapshot out.png [--view cards|compact|settings] [--theme <id>] [--used] [--live]`
+/// `--snapshot out.png [--view cards|compact|settings|menubar] [--theme <id>] [--used] [--live]`
 /// renders the widget to a PNG without showing it, for checking layout and themes.
 /// Sample data is used unless `--live` is passed, which queries the installed CLIs.
+/// For `--view menubar`, `--density 0|1|2` picks the form and `--light-bar` a light menu bar.
 struct SnapshotRequest {
     let path: String
     var view = "cards"
     var themeId = WidgetThemes.defaultThemeId
     var showUsed = false
     var live = false
+    var density = 0
+    var lightBar = false
 
     init?(arguments: [String]) {
         guard let flag = arguments.firstIndex(of: "--snapshot"), flag + 1 < arguments.count else { return nil }
@@ -253,5 +344,7 @@ struct SnapshotRequest {
         themeId = value(after: "--theme") ?? themeId
         showUsed = arguments.contains("--used")
         live = arguments.contains("--live")
+        density = value(after: "--density").flatMap(Int.init) ?? 0
+        lightBar = arguments.contains("--light-bar")
     }
 }

@@ -44,11 +44,14 @@ final class WidgetStore: ObservableObject {
 
     var onResetPosition: (() -> Void)?
     var onHide: (() -> Void)?
+    var onReveal: (() -> Void)?
 
     var theme: WidgetTheme { WidgetThemes.byId(settings.themeId) }
 
     private let persists: Bool
     private let providers: [UsageProvider] = [ClaudeUsageProvider(), CodexUsageProvider(), AgyUsageProvider()]
+    private let burnRates = BurnRateTracker()
+    private var lastRefreshStartedAt = Date.distantPast
     private var refreshTimer: Timer?
     private var countdownTimer: Timer?
 
@@ -60,6 +63,7 @@ final class WidgetStore: ObservableObject {
     /// Fixed sample data for `--snapshot` renders; no network or CLI access.
     func loadDemo(_ demo: [CliUsageReport]) {
         reports = demo
+        demo.forEach(burnRates.record)
         hasLoaded = true
         lastRefreshedAt = Date()
     }
@@ -87,6 +91,7 @@ final class WidgetStore: ObservableObject {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
+        let startedAt = Date()
 
         let results = await withTaskGroup(of: (Int, CliUsageReport).self) { group -> [CliUsageReport] in
             for (index, provider) in providers.enumerated() {
@@ -97,10 +102,21 @@ final class WidgetStore: ObservableObject {
             return collected.sorted { $0.0 < $1.0 }.map(\.1)
         }
 
-        reports = results.filter(\.isInstalled)
+        let installed = results.filter(\.isInstalled)
+        installed.forEach(burnRates.record)
+        lastRefreshStartedAt = startedAt
+        reports = installed
         hasLoaded = true
         lastRefreshedAt = Date()
         now = Date()
+    }
+
+    /// What the menu bar panel shows for each installed CLI.
+    func gauges(now: Date = Date()) -> [PanelGauge] {
+        reports.map {
+            PanelGauge.from($0, tracker: burnRates, refreshStartedAt: lastRefreshStartedAt, now: now,
+                            showUsed: settings.showUsedInsteadOfRemaining)
+        }
     }
 
     // MARK: Actions
@@ -108,6 +124,19 @@ final class WidgetStore: ObservableObject {
     func toggleShowUsed() { settings.showUsedInsteadOfRemaining.toggle() }
     func setShowUsed(_ value: Bool) { settings.showUsedInsteadOfRemaining = value }
     func setCollapsed(_ value: Bool) { settings.isCollapsed = value }
+
+    /// Cards or Compact: the floating widget is the whole display, without the menu bar panel.
+    func chooseFloatingLayout(collapsed: Bool) {
+        settings.isCollapsed = collapsed
+        setMenuBarPanel(false)
+    }
+
+    func setMenuBarPanel(_ on: Bool) {
+        guard settings.showTaskbarPanel != on else { return }
+        settings.showTaskbarPanel = on
+        // Otherwise nothing of the widget's usage display would be left on screen.
+        if !on { onReveal?() }
+    }
 
     func toggleCollapsed() {
         isSettingsOpen = false
