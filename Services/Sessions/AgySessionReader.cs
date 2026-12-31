@@ -22,13 +22,25 @@ public sealed class AgySessionReader(string geminiRoot) : ISessionReader
             : "(parent_conversation_id IS NULL OR parent_conversation_id = '')";
         var rows = database.Query(
             "SELECT conversation_id, title, preview, last_modified_time, workspace_uris FROM conversation_summaries " +
-            $"WHERE app_data_dir = 'antigravity-cli' AND last_modified_time IS NOT NULL AND {topLevel}");
+            $"WHERE app_data_dir = 'antigravity-cli' AND last_modified_time IS NOT NULL AND {topLevel}").ToList();
+
+        var sessions = new List<SavedSession>();
+        var anyTime = false;
+        foreach (var row in rows)
+        {
+            if (!DateTimeOffset.TryParse(
+                    row[3], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time)) continue;
+            anyTime = true;
+            if (ReadSession(row, time) is { } session) sessions.Add(session);
+        }
+        // One bad row is skipped, but if all are bad the format has changed.
+        if (rows.Count > 0 && !anyTime) throw new FormatException("No conversation has a readable time.");
 
         // Sorted here because the times are text and can have different offsets.
-        return rows.Select(ReadSession).OfType<SavedSession>().OrderByDescending(s => s.LastActive).ToList();
+        return sessions.OrderByDescending(s => s.LastActive).ToList();
     }
 
-    private SavedSession? ReadSession(string?[] row)
+    private SavedSession? ReadSession(string?[] row, DateTimeOffset time)
     {
         if (!Guid.TryParseExact(row[0], "D", out var id)) return null;
 
@@ -40,7 +52,7 @@ public sealed class AgySessionReader(string geminiRoot) : ISessionReader
             SessionText.Title(row[1], row[2]),
             SessionText.Request(row[2]),
             workspaces.FirstOrDefault(),
-            DateTimeOffset.Parse(row[3]!, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal));
+            time);
     }
 
     /// <summary>The user's Chrome extension starts these, and they are not useful to resume.</summary>
@@ -48,10 +60,18 @@ public sealed class AgySessionReader(string geminiRoot) : ISessionReader
         workspace != null && (workspace + @"\").StartsWith(
             Path.Combine(geminiRoot, "chrome-bridge") + @"\", StringComparison.OrdinalIgnoreCase);
 
-    private static List<string?> Workspaces(string? json) =>
-        string.IsNullOrWhiteSpace(json)
-            ? []
-            : (JsonSerializer.Deserialize<List<string?>>(json) ?? []).Select(FolderFromUri).ToList();
+    private static List<string?> Workspaces(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try
+        {
+            return (JsonSerializer.Deserialize<List<string?>>(json) ?? []).Select(FolderFromUri).ToList();
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
 
     private static string? FolderFromUri(string? text)
     {

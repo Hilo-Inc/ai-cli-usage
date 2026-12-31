@@ -97,6 +97,21 @@ public sealed class AgySessionReaderTests : IDisposable
         Assert.Null(Assert.Single(Read(Row(workspaces: workspaces))).Folder);
 
     [Fact]
+    public void RowWithoutValidTime_HidesNothingElse() =>
+        Assert.Equal("good", Assert.Single(Read(Row(title: "good"), Row(title: "bad", time: ""))).Title);
+
+    /// <summary>That is a changed format, which the user must hear about.</summary>
+    [Fact]
+    public void NoValidTimeAtAll_Throws() =>
+        Assert.Throws<FormatException>(() => Read(Row(time: "yesterday"), Row(time: "")));
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("""{"a":1}""")]
+    public void UnreadableWorkspaces_HaveNullFolder(string workspaces) =>
+        Assert.Null(Assert.Single(Read(Row(workspaces: workspaces))).Folder);
+
+    [Fact]
     public void NoDatabase_IsEmpty() =>
         Assert.Empty(new AgySessionReader(_root.FullName).Read());
 }

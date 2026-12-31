@@ -181,6 +181,56 @@ public sealed class ClaudeSessionReaderTests : IDisposable
         Assert.Equal(@"C:\dev\app", session.Folder);
     }
 
+    /// <summary>A pasted screenshot is stored in the line itself, before the fields that describe the session.</summary>
+    private static string FirstWithImage(string entrypoint, int size) =>
+        """{"type":"user","message":{"role":"user","content":[{"type":"image","data":"IMAGE"},{"type":"text","text":"look at this"}]},"entrypoint":"ENTRY","cwd":"C:\\dev\\app"}"""
+            .Replace("IMAGE", new string('A', size)).Replace("ENTRY", entrypoint);
+
+    [Theory]
+    [InlineData(100_000)]
+    [InlineData(3_000_000)]
+    public void LargeFirstMessage_IsListed(int size)
+    {
+        WriteSession(FirstWithImage("cli", size), Last);
+
+        var session = Assert.Single(Read());
+
+        Assert.Equal("look at this", session.Title);
+        Assert.Equal("last request", session.LastRequest);
+        Assert.Equal(@"C:\dev\app", session.Folder);
+    }
+
+    [Fact]
+    public void LargeFirstMessage_FromSdk_IsSkipped()
+    {
+        WriteSession(FirstWithImage("sdk-cli", 100_000), Last);
+
+        Assert.Empty(Read());
+    }
+
+    [Fact]
+    public void BrokenProjectLink_HidesNothingElse()
+    {
+        WriteSession(First);
+        var target = _root.CreateSubdirectory("gone");
+        var link = Path.Combine(_root.FullName, "projects", "link");
+        // A junction, because a symbolic link needs extra rights
+        using (var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+            Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/c", "mklink", "/J", link, target.FullName])
+            { CreateNoWindow = true })!) mklink.WaitForExit();
+        target.Delete();
+        Assert.Contains(new DirectoryInfo(Path.GetDirectoryName(link)!).GetDirectories(), d => d.Name == "link");
+
+        try
+        {
+            Assert.Single(Read());
+        }
+        finally
+        {
+            Directory.Delete(link); // Dispose can't delete a broken link
+        }
+    }
+
     [Fact]
     public void NoPromptAnywhere_IsSkipped()
     {

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using static CliUsageWidget.Services.Sessions.SessionJson;
 
@@ -22,10 +23,23 @@ public sealed class ClaudeSessionReader(
 
         // Top level only: subfolders hold sub-agent runs.
         return projects.EnumerateDirectories()
-            .SelectMany(folder => folder.EnumerateFiles("*.jsonl"))
+            .SelectMany(Transcripts)
             .OrderByDescending(file => file.LastWriteTimeUtc)
             .Select(ReadSession)
             .OfType<SavedSession>();
+    }
+
+    /// <summary>Empty for a folder that is a broken link, was just deleted, or can't be opened.</summary>
+    private static FileInfo[] Transcripts(DirectoryInfo folder)
+    {
+        try
+        {
+            return folder.GetFiles("*.jsonl");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 
     private SavedSession? ReadSession(FileInfo file)
@@ -61,18 +75,20 @@ public sealed class ClaudeSessionReader(
         }
     }
 
-    private static List<Record> ReadHead(FileStream stream)
+    /// <summary>
+    /// The first records, and more until one names the entrypoint: a pasted
+    /// screenshot can make the first message several megabytes long.
+    /// </summary>
+    private List<Record> ReadHead(FileStream stream)
     {
-        var buffer = new byte[Math.Min(EdgeSize, stream.Length)];
-        int length = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
-
+        using var reader = new StreamReader(stream, Encoding.UTF8, false, EdgeSize, leaveOpen: true);
         var records = new List<Record>();
-        for (int start = 0; start < length;)
+        var found = false;
+        for (long read = 0; read < (found ? EdgeSize : maxScan) && reader.ReadLine() is { } line; read += line.Length)
         {
-            int newLine = Array.IndexOf(buffer, (byte)'\n', start, length - start);
-            int end = newLine < 0 ? length : newLine;
-            if (Parse(buffer.AsMemory(start, end - start)) is { } record) records.Add(record);
-            start = end + 1;
+            if (Parse(Encoding.UTF8.GetBytes(line)) is not { } record) continue;
+            records.Add(record);
+            found |= record.Entrypoint != null;
         }
         return records;
     }
