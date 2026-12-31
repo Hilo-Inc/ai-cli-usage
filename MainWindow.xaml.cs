@@ -1064,7 +1064,11 @@ public partial class MainWindow : Window
         return row;
     }
 
-    private System.Windows.Controls.Button BuildOptionPill(string text, bool isActive, Action onClick)
+    private System.Windows.Controls.Button BuildOptionPill(string text, bool isActive, Action onClick) =>
+        BuildOptionPill(_theme, text, isActive, onClick);
+
+    internal static System.Windows.Controls.Button BuildOptionPill(
+        WidgetTheme theme, string text, bool isActive, Action onClick)
     {
         var btn = new System.Windows.Controls.Button
         {
@@ -1076,9 +1080,9 @@ public partial class MainWindow : Window
 
         if (isActive)
         {
-            btn.Background = _theme.CreateBrush(_theme.AccentSurfaceHex);
-            btn.BorderBrush = _theme.CreateBrush(_theme.AccentPrimaryHex);
-            btn.Foreground = _theme.CreateBrush(_theme.PrimaryTextHex);
+            btn.Background = theme.CreateBrush(theme.AccentSurfaceHex);
+            btn.BorderBrush = theme.CreateBrush(theme.AccentPrimaryHex);
+            btn.Foreground = theme.CreateBrush(theme.PrimaryTextHex);
             btn.FontWeight = FontWeights.SemiBold;
         }
 
