@@ -549,17 +549,8 @@ private struct SettingsPanelView: View {
                         }
                     }
                     PrefRow(label: "Layout", theme: theme) {
-                        let panel = settings.showTaskbarPanel
-                        OptionPill(title: "Cards", isActive: !panel && !settings.isCollapsed, theme: theme) {
-                            store.chooseFloatingLayout(collapsed: false)
-                        }
-                        OptionPill(title: "Compact", isActive: !panel && settings.isCollapsed, theme: theme) {
-                            store.chooseFloatingLayout(collapsed: true)
-                        }
-                        OptionPill(title: "Menu Bar", isActive: panel, theme: theme,
-                                   tip: "Show session and weekly usage in the menu bar.\nClick it to show or hide this widget.") {
-                            store.setMenuBarPanel(true)
-                        }
+                        OptionPill(title: "Cards", isActive: !settings.isCollapsed, theme: theme) { store.setCollapsed(false) }
+                        OptionPill(title: "Compact", isActive: settings.isCollapsed, theme: theme) { store.setCollapsed(true) }
                     }
                     PrefRow(label: "Pin Mode", theme: theme) {
                         OptionPill(title: "Float", isActive: settings.pinMode == .float, theme: theme) { store.setPinMode(.float) }

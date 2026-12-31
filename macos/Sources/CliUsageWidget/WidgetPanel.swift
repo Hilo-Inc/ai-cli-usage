@@ -168,8 +168,6 @@ final class WidgetPanelController: NSObject, NSWindowDelegate {
 
     // MARK: Visibility
 
-    var isVisible: Bool { panel.isVisible }
-
     func reveal() {
         panel.orderFrontRegardless()
     }

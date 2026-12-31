@@ -180,6 +180,53 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(SettingsService.load(from: url), WidgetSettings())
     }
 
+    func testOldSettingsFileKeepsDefaults() throws {
+        // Includes a key written by 1.2.0's removed Menu Bar layout, which must be ignored.
+        let settings = try JSONDecoder().decode(
+            WidgetSettings.self, from: Data(#"{ "IsCollapsed": true, "ShowTaskbarPanel": true }"#.utf8))
+        XCTAssertTrue(settings.isCollapsed)
+        XCTAssertTrue(settings.isVisible("claude"))
+        XCTAssertNil(settings.label(for: "claude"))
+    }
+
+    func testLabelsAndVisibilitySurviveSaving() throws {
+        var settings = WidgetSettings()
+        settings.setLabel(" Work ", for: "claude")
+        settings.setVisible(false, for: "codex")
+
+        let data = try JSONEncoder().encode(settings)
+        let raw = String(decoding: data, as: UTF8.self)
+        XCTAssertTrue(raw.contains(#""CliLabels":{"claude":"Work"}"#), raw)
+        XCTAssertTrue(raw.contains(#""HiddenClis":["codex"]"#), raw)
+
+        let loaded = try JSONDecoder().decode(WidgetSettings.self, from: data)
+        XCTAssertEqual(loaded.label(for: "claude"), "Work")
+        XCTAssertFalse(loaded.isVisible("codex"))
+        XCTAssertTrue(loaded.isVisible("claude"))
+    }
+
+    func testNullLabelsAndVisibilityMeanDefaults() throws {
+        let settings = try JSONDecoder().decode(
+            WidgetSettings.self, from: Data(#"{ "CliLabels": null, "HiddenClis": null }"#.utf8))
+        XCTAssertNil(settings.label(for: "claude"))
+        XCTAssertTrue(settings.isVisible("claude"))
+    }
+
+    func testBlankLabelRestoresDefault() {
+        var settings = WidgetSettings()
+        settings.setLabel("Work", for: "claude")
+        settings.setLabel("  ", for: "claude")
+        XCTAssertNil(settings.label(for: "claude"))
+    }
+
+    func testHiddenTwiceShowsAgainAtOnce() {
+        var settings = WidgetSettings()
+        settings.setVisible(false, for: "codex")
+        settings.setVisible(false, for: "codex")
+        settings.setVisible(true, for: "codex")
+        XCTAssertTrue(settings.isVisible("codex"))
+    }
+
     func testThemesAndHex() {
         XCTAssertEqual(WidgetThemes.all.map(\.id), ["glass", "frost", "tokyo", "cyberpunk", "forest", "ocean", "sunset", "nord"])
         XCTAssertEqual(WidgetThemes.byId("NORD").name, "Nord")

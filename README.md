@@ -11,7 +11,7 @@
 <p align="center">
   <b>Download:</b>
   <a href="https://github.com/Hilo-Inc/ai-cli-usage/releases/download/v1.2.0/CliUsageWidget.exe">Windows 11 (.exe)</a> ·
-  <a href="https://github.com/Hilo-Inc/ai-cli-usage/releases/download/v1.2.0/CliUsageWidget-1.2.0-macos-universal.zip">macOS 13+ (.zip)</a>
+  <a href="https://github.com/Hilo-Inc/ai-cli-usage/releases/download/v1.2.1/CliUsageWidget-1.2.1-macos-universal.zip">macOS 13+ (.zip)</a>
 </p>
 
 A lightweight native floating desktop widget that auto-detects your installed AI CLIs and displays live **5-hour session** and **weekly remaining** usage with reset countdowns.
@@ -42,10 +42,7 @@ Both apps show the same cards, themes and settings, and use the same `settings.j
   - Each percentage and bar turns to the warning color at 35% left and the danger color at 15%
   - Hover for details, left-click to show or hide the full widget, right-click for the menu
   - Hides for fullscreen apps, and while Start is open because Windows then raises the taskbar above other windows
-- **Menu bar panel** (macOS): the same gauges, arrows and colors in the menu bar, chosen with the `Menu Bar` layout
-  - Hover for details, click to show or hide the full widget, right-click (or Control-click) for the menu
-  - Text follows the menu bar's light or dark appearance; when the menu bar is short of room the names become colored dots, then only the CLI closest to running out is shown, then the plain icon
-- **Rename or hide CLIs**: give each CLI your own name, or hide it, in Settings; applies to the cards, compact strip, taskbar or menu bar panel, and tray or menu bar tooltip
+- **Rename or hide CLIs**: give each CLI your own name, or hide it, in Settings; applies to the cards, compact strip, Windows taskbar panel, and tray or menu bar tooltip
 - **System tray icon** (Windows) / **menu bar icon** (macOS) & right-click context menu (Settings & Themes, Theme switcher, Refresh, Pin Mode, Auto-Refresh Interval, Start with Windows / Start at Login, Reset Position, Exit)
 - Hover any progress bar for exact percentages and local reset timestamps
 
@@ -96,7 +93,7 @@ The standalone executable will be output to `bin\Release\net9.0-windows\win-x64\
 
 ### Install Pre-Built App
 
-1. Download [`CliUsageWidget-1.2.0-macos-universal.zip`](https://github.com/Hilo-Inc/ai-cli-usage/releases/download/v1.2.0/CliUsageWidget-1.2.0-macos-universal.zip) (Apple silicon and Intel).
+1. Download [`CliUsageWidget-1.2.1-macos-universal.zip`](https://github.com/Hilo-Inc/ai-cli-usage/releases/download/v1.2.1/CliUsageWidget-1.2.1-macos-universal.zip) (Apple silicon and Intel).
 2. Unzip it and move `CliUsageWidget.app` to `/Applications`.
 3. Open it. The app is not notarized, so macOS blocks the first launch: go to **System Settings → Privacy & Security** and click **Open Anyway**.
 4. *(Optional)* Click the menu bar icon and enable **Start at Login**.
@@ -121,7 +118,7 @@ open dist/CliUsageWidget.app
 
 The widget appears in the top-right corner and adds a three-bar icon to the menu bar. Click the menu bar icon, or right-click the widget, for the full menu. The `✕` button hides the widget; choose **Show / Bring to Front** from the menu bar icon to bring it back.
 
-Choose **Menu Bar** under Layout in the settings panel (or **Menu Bar Panel** in the menu) to replace the icon with live usage gauges. In that layout the floating widget starts hidden: click the gauges to show or hide it, and right-click them for the menu. Opening the app again also brings the widget back.
+macOS has no counterpart to the Windows taskbar panel: the menu bar is too crowded for it. For a small always-visible readout, use the **Compact** layout with the **On Top** pin mode.
 
 ### macOS Notes
 
@@ -139,9 +136,9 @@ swift run CliUsageWidget                    # run without bundling (Start at Log
 swift run CliUsageWidget --snapshot out.png # render the widget to a PNG with sample data
 ```
 
-`--snapshot` also accepts `--view cards|compact|settings|menubar`, `--theme <id>`, `--used`, and `--live` (query the installed CLIs instead of using sample data). For `--view menubar`, `--density 0|1|2` picks the names, dots or most-urgent-only form and `--light-bar` draws it on a light menu bar. `--rename <cli>=<name>` and `--hide <cli>` preview custom names and hidden CLIs.
+`--snapshot` also accepts `--view cards|compact|settings`, `--theme <id>`, `--used`, and `--live` (query the installed CLIs instead of using sample data). `--rename <cli>=<name>` and `--hide <cli>` preview custom names and hidden CLIs.
 
-The package has two targets: `CliUsageCore` (models, themes, settings, CLI detection, usage providers and the burn-rate and gauge calculations, with no UI dependencies) and `CliUsageWidget` (the AppKit panel, SwiftUI views and menu bar item).
+The package has two targets: `CliUsageCore` (models, themes, settings, CLI detection, and usage providers, with no UI dependencies) and `CliUsageWidget` (the AppKit panel, SwiftUI views and menu bar item).
 
 ## Configuration
 
