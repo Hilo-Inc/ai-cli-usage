@@ -54,4 +54,14 @@ public class WidgetSettingsTests
         settings.SetVisible("codex", true);
         Assert.True(settings.IsVisible("codex"));
     }
+
+    [Fact]
+    public void Terminal_IsOptionalAndNeverResetsOtherSettings()
+    {
+        Assert.Null(JsonSerializer.Deserialize<WidgetSettings>("""{ "IsCollapsed": true }""")!.Terminal);
+
+        var fromMac = JsonSerializer.Deserialize<WidgetSettings>("""{ "Terminal": "iTerm", "IsCollapsed": true }""")!;
+        Assert.Equal("iTerm", fromMac.Terminal);
+        Assert.True(fromMac.IsCollapsed);
+    }
 }

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.IO;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,6 +11,7 @@ using System.Windows.Threading;
 using CliUsageWidget.Models;
 using CliUsageWidget.Native;
 using CliUsageWidget.Services;
+using CliUsageWidget.Services.Sessions;
 using Forms = System.Windows.Forms;
 using MediaBrush = System.Windows.Media.Brush;
 using MediaColor = System.Windows.Media.Color;
@@ -32,6 +35,8 @@ public partial class MainWindow : Window
     private bool _isRefreshing;
     private bool _isExiting;
     private bool _isSettingsOpen;
+    private bool _isSessionsOpen;
+    private readonly SessionsView _sessionsView;
     private DateTimeOffset? _lastRefreshedAt;
     private DateTimeOffset _lastRefreshStartedAt;
     private readonly BurnRateTracker _burnRates = new();
@@ -48,7 +53,8 @@ public partial class MainWindow : Window
     private Dictionary<int, Forms.ToolStripMenuItem> _intervalMenuItems = [];
     private Dictionary<string, Forms.ToolStripMenuItem> _themeMenuItems = [];
 
-    public MainWindow()
+    /// <param name="sessions">Null reads the CLIs' own saved sessions.</param>
+    public MainWindow(SessionService? sessions = null)
     {
         InitializeComponent();
 
@@ -83,6 +89,21 @@ public partial class MainWindow : Window
             {
                 RenderReports();
             }
+        };
+
+        _sessionsView = new SessionsView(
+            sessions ?? new SessionService(
+            [
+                new ClaudeSessionReader(System.IO.Path.Combine(CliDetector.HomeDir, ".claude")),
+                new CodexSessionReader(System.IO.Path.Combine(CliDetector.HomeDir, ".codex")),
+                new AgySessionReader(System.IO.Path.Combine(CliDetector.HomeDir, ".gemini"))
+            ]),
+            ResumeSession);
+        _sessionsView.StatusChanged += UpdateFooterText;
+        SessionsHost.Child = _sessionsView;
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) ReloadSessions();
         };
 
         Closing += MainWindow_Closing;
@@ -223,6 +244,14 @@ public partial class MainWindow : Window
         var refreshItem = new Forms.ToolStripMenuItem("Refresh Now");
         refreshItem.Click += (_, _) => Dispatcher.Invoke(async () => await RefreshAllAsync());
         menu.Items.Add(refreshItem);
+
+        var sessionsItem = new Forms.ToolStripMenuItem("Sessions…");
+        sessionsItem.Click += (_, _) => Dispatcher.Invoke(() =>
+        {
+            RevealFromTray();
+            ShowSessions();
+        });
+        menu.Items.Add(sessionsItem);
 
         var settingsItem = new Forms.ToolStripMenuItem("Settings & Themes…");
         settingsItem.Click += (_, _) => Dispatcher.Invoke(() =>
@@ -437,7 +466,6 @@ public partial class MainWindow : Window
         res["ThemeTooltipBorder"] = theme.CreateBrush(theme.TooltipBorderHex);
 
         RootSurface.Background = theme.CreateSurfaceBrush();
-        HeaderTitleText.Foreground = theme.CreateBrush(theme.TitleForegroundHex);
         StatusFooterText.Foreground = theme.CreateBrush(theme.MutedTextHex);
         SettingsThemesLabel.Foreground = theme.CreateBrush(theme.MutedTextHex);
         SettingsPrefsCard.Background = theme.CreateBrush(theme.CardBackgroundHex);
@@ -449,6 +477,7 @@ public partial class MainWindow : Window
         }
 
         ApplyUiStateFromSettings();
+        if (_isSessionsOpen) ConfigureSessions();
 
         if (rerenderReports)
         {
@@ -476,6 +505,52 @@ public partial class MainWindow : Window
         {
             RenderSettingsPanel();
         }
+        else
+        {
+            ReloadSessions(); // CLIs may have been renamed, hidden or shown
+        }
+    }
+
+    public void ShowUsage() => SwitchView(toSessions: false);
+
+    public void ShowSessions()
+    {
+        SwitchView(toSessions: true);
+        ReloadSessions();
+    }
+
+    private void SwitchView(bool toSessions)
+    {
+        _isSettingsOpen = false;
+        _isSessionsOpen = toSessions;
+        ApplyUiStateFromSettings();
+    }
+
+    /// <summary>Does nothing unless Sessions is the open view, so usage alone never reads sessions.</summary>
+    private void ReloadSessions()
+    {
+        if (!_isSessionsOpen) return;
+        ConfigureSessions();
+        _ = _sessionsView.ReloadAsync();
+    }
+
+    private void ConfigureSessions() => _sessionsView.Configure(
+        [.. _providers
+            .Where(p => _settings.IsVisible(p.CliId) && p.IsInstalled())
+            .Select(p => new SessionCli(
+                p.CliId,
+                ShortName(new CliUsageReport { CliId = p.CliId }),
+                p.AccentHex,
+                TerminalLauncher.FindCli(p.CliId)))],
+        _theme);
+
+    private void ResumeSession(SavedSession session)
+    {
+        var cliPath = TerminalLauncher.FindCli(session.CliId)
+            ?? throw new FileNotFoundException("The CLI's program was not found.");
+        var paths = TerminalPaths.Find();
+        var terminal = TerminalLauncher.Resolve(_settings.Terminal, paths);
+        using var process = Process.Start(TerminalLauncher.Build(session, cliPath, terminal, paths));
     }
 
     private void ChooseFloatingLayout(bool isCollapsed)
@@ -579,22 +654,29 @@ public partial class MainWindow : Window
             ? "Showing % used — click to show % remaining"
             : "Showing % remaining — click to show % used";
 
-        CollapseBtn.Content = _settings.IsCollapsed ? "\uE70D" : "\uE70E";
-        CollapseBtn.ToolTip = _settings.IsCollapsed ? "Expand cards" : "Collapse to compact strip";
+        // From Sessions the button always leads to the strip
+        var canExpand = _settings.IsCollapsed && !_isSessionsOpen;
+        CollapseBtn.Content = canExpand ? "\uE70D" : "\uE70E";
+        CollapseBtn.ToolTip = canExpand ? "Expand cards" : "Collapse to compact strip";
+
+        static Visibility ShownIf(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+        var showUsage = !_isSettingsOpen && !_isSessionsOpen;
+        SettingsPanel.Visibility = ShownIf(_isSettingsOpen);
+        SessionsHost.Visibility = ShownIf(!_isSettingsOpen && _isSessionsOpen);
+        CompactStrip.Visibility = ShownIf(showUsage && _settings.IsCollapsed);
+        CardsHost.Visibility = ShownIf(showUsage && !_settings.IsCollapsed);
+        ModeToggleBtn.Visibility = ShownIf(!_isSessionsOpen);
+
+        UsageTab.Foreground = _theme.CreateBrush(_isSessionsOpen ? _theme.MutedTextHex : _theme.TitleForegroundHex);
+        SessionsTab.Foreground = _theme.CreateBrush(_isSessionsOpen ? _theme.TitleForegroundHex : _theme.MutedTextHex);
 
         if (_isSettingsOpen)
         {
-            SettingsPanel.Visibility = Visibility.Visible;
-            CompactStrip.Visibility = Visibility.Collapsed;
-            CardsHost.Visibility = Visibility.Collapsed;
             SettingsBtn.Foreground = _theme.CreateBrush(_theme.AccentPrimaryHex);
             SettingsBtn.ToolTip = "Close Settings";
         }
         else
         {
-            SettingsPanel.Visibility = Visibility.Collapsed;
-            CompactStrip.Visibility = _settings.IsCollapsed ? Visibility.Visible : Visibility.Collapsed;
-            CardsHost.Visibility = _settings.IsCollapsed ? Visibility.Collapsed : Visibility.Visible;
             SettingsBtn.ClearValue(System.Windows.Controls.Control.ForegroundProperty);
             SettingsBtn.ToolTip = "Settings & Themes";
         }
@@ -632,8 +714,7 @@ public partial class MainWindow : Window
         if (_isRefreshing) return;
         _isRefreshing = true;
         var startedAt = DateTimeOffset.Now;
-        RefreshBtn.IsEnabled = false;
-        StatusFooterText.Text = "Refreshing usage…";
+        UpdateFooterText();
 
         try
         {
@@ -659,7 +740,6 @@ public partial class MainWindow : Window
         finally
         {
             _isRefreshing = false;
-            RefreshBtn.IsEnabled = true;
             UpdateFooterText();
         }
     }
@@ -802,6 +882,17 @@ public partial class MainWindow : Window
             BuildOptionPill("3m", _settings.RefreshIntervalSeconds == 180, () => SetRefreshInterval(180)),
             BuildOptionPill("5m", _settings.RefreshIntervalSeconds == 300, () => SetRefreshInterval(300)),
             BuildOptionPill("10m", _settings.RefreshIntervalSeconds == 600, () => SetRefreshInterval(600))));
+
+        var terminals = TerminalPaths.Find();
+        var chosenTerminal = TerminalLauncher.Resolve(_settings.Terminal, terminals);
+        SettingsPrefsHost.Children.Add(BuildPrefRow("Terminal",
+            [.. TerminalLauncher.Available(terminals).Select(choice =>
+                BuildOptionPill(TerminalName(choice), choice == chosenTerminal, () =>
+                {
+                    _settings.Terminal = choice.ToString();
+                    SettingsService.Save(_settings);
+                    RenderSettingsPanel();
+                }))]));
 
         SettingsPrefsHost.Children.Add(BuildSettingsDivider());
 
@@ -1029,9 +1120,16 @@ public partial class MainWindow : Window
         return host;
     }
 
+    private static string TerminalName(TerminalChoice choice) => choice switch
+    {
+        TerminalChoice.WindowsTerminal => "Windows Terminal",
+        TerminalChoice.CommandPrompt => "Command Prompt",
+        _ => choice.ToString()
+    };
+
     private UIElement BuildPrefRow(string label, params FrameworkElement[] options)
     {
-        var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+        var row = new Grid { Margin = new Thickness(0, 0, 0, 2) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(60) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
@@ -1040,23 +1138,20 @@ public partial class MainWindow : Window
             Text = label,
             FontSize = 11,
             Foreground = _theme.CreateBrush(_theme.SecondaryTextHex),
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 4)
         };
         Grid.SetColumn(lbl, 0);
         row.Children.Add(lbl);
 
-        var pills = new StackPanel
+        var pills = new WrapPanel
         {
-            Orientation = System.Windows.Controls.Orientation.Horizontal,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Right
         };
-        for (var i = 0; i < options.Length; i++)
+        foreach (var option in options)
         {
-            if (i > 0)
-            {
-                options[i].Margin = new Thickness(4, 0, 0, 0);
-            }
-            pills.Children.Add(options[i]);
+            option.Margin = new Thickness(4, 0, 0, 4);
+            pills.Children.Add(option);
         }
         Grid.SetColumn(pills, 1);
         row.Children.Add(pills);
@@ -1064,7 +1159,11 @@ public partial class MainWindow : Window
         return row;
     }
 
-    private System.Windows.Controls.Button BuildOptionPill(string text, bool isActive, Action onClick)
+    private System.Windows.Controls.Button BuildOptionPill(string text, bool isActive, Action onClick) =>
+        BuildOptionPill(_theme, text, isActive, onClick);
+
+    internal static System.Windows.Controls.Button BuildOptionPill(
+        WidgetTheme theme, string text, bool isActive, Action onClick)
     {
         var btn = new System.Windows.Controls.Button
         {
@@ -1076,9 +1175,9 @@ public partial class MainWindow : Window
 
         if (isActive)
         {
-            btn.Background = _theme.CreateBrush(_theme.AccentSurfaceHex);
-            btn.BorderBrush = _theme.CreateBrush(_theme.AccentPrimaryHex);
-            btn.Foreground = _theme.CreateBrush(_theme.PrimaryTextHex);
+            btn.Background = theme.CreateBrush(theme.AccentSurfaceHex);
+            btn.BorderBrush = theme.CreateBrush(theme.AccentPrimaryHex);
+            btn.Foreground = theme.CreateBrush(theme.PrimaryTextHex);
             btn.FontWeight = FontWeights.SemiBold;
         }
 
@@ -1408,15 +1507,15 @@ public partial class MainWindow : Window
 
     private void UpdateFooterText()
     {
+        // On Sessions, both belong to the list, whatever the usage refresh is doing
+        RefreshBtn.IsEnabled = _isSessionsOpen || !_isRefreshing;
+
         var intervalMin = Math.Max(1, _settings.RefreshIntervalSeconds / 60);
-        if (_lastRefreshedAt.HasValue)
-        {
-            StatusFooterText.Text = $"Updated {_lastRefreshedAt.Value:h:mm tt} · Auto {intervalMin}m";
-        }
-        else
-        {
-            StatusFooterText.Text = $"Auto {intervalMin}m";
-        }
+        StatusFooterText.Text =
+            _isSessionsOpen ? _sessionsView.StatusText
+            : _isRefreshing ? "Refreshing usage…"
+            : _lastRefreshedAt.HasValue ? $"Updated {_lastRefreshedAt.Value:h:mm tt} · Auto {intervalMin}m"
+            : $"Auto {intervalMin}m";
     }
 
     private void UpdateTrayTooltip()
@@ -1462,8 +1561,13 @@ public partial class MainWindow : Window
 
     private async void RefreshBtn_Click(object sender, RoutedEventArgs e)
     {
-        await RefreshAllAsync();
+        if (_isSessionsOpen) ReloadSessions();
+        else await RefreshAllAsync();
     }
+
+    private void UsageTab_Click(object sender, RoutedEventArgs e) => ShowUsage();
+
+    private void SessionsTab_Click(object sender, RoutedEventArgs e) => ShowSessions();
 
     private void PinBtn_Click(object sender, RoutedEventArgs e) => CyclePinMode();
 
@@ -1486,13 +1590,9 @@ public partial class MainWindow : Window
 
     private void CollapseBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_isSettingsOpen)
-        {
-            _isSettingsOpen = false;
-        }
-        _settings.IsCollapsed = !_settings.IsCollapsed;
+        _settings.IsCollapsed = _isSessionsOpen || !_settings.IsCollapsed;
         SettingsService.Save(_settings);
-        ApplyUiStateFromSettings();
+        ShowUsage();
         SyncTrayMenuChecks();
     }
 

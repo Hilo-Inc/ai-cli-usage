@@ -13,6 +13,7 @@ namespace CliUsageWidget.Services;
 public interface ICliUsageProvider
 {
     string CliId { get; }
+    string AccentHex { get; }
     bool IsInstalled();
     Task<CliUsageReport> FetchAsync(CancellationToken ct);
 }
@@ -24,6 +25,7 @@ public sealed class ClaudeUsageProvider : ICliUsageProvider
     private DateTimeOffset _backoffUntil = DateTimeOffset.MinValue;
 
     public string CliId => "claude";
+    public string AccentHex => "#E08256";
 
     public ClaudeUsageProvider(HttpClient http)
     {
@@ -143,7 +145,7 @@ public sealed class ClaudeUsageProvider : ICliUsageProvider
                 CliId = CliId,
                 DisplayName = "Claude Code",
                 PlanBadge = planBadge,
-                AccentHex = "#E08256",
+                AccentHex = AccentHex,
                 IsInstalled = true,
                 IsSuccess = true,
                 SourceLabel = "Live API",
@@ -240,7 +242,7 @@ public sealed class ClaudeUsageProvider : ICliUsageProvider
     {
         CliId = CliId,
         DisplayName = "Claude Code",
-        AccentHex = "#E08256",
+        AccentHex = AccentHex,
         IsInstalled = false
     };
 
@@ -249,7 +251,7 @@ public sealed class ClaudeUsageProvider : ICliUsageProvider
         CliId = CliId,
         DisplayName = "Claude Code",
         PlanBadge = badge,
-        AccentHex = "#E08256",
+        AccentHex = AccentHex,
         IsInstalled = true,
         IsSuccess = false,
         ErrorMessage = message,
@@ -280,6 +282,7 @@ public sealed class CodexUsageProvider : ICliUsageProvider
     private CliUsageReport? _lastGood;
 
     public string CliId => "codex";
+    public string AccentHex => "#10B981";
 
     public CodexUsageProvider(HttpClient http)
     {
@@ -300,7 +303,7 @@ public sealed class CodexUsageProvider : ICliUsageProvider
             {
                 CliId = CliId,
                 DisplayName = "Codex CLI",
-                AccentHex = "#10B981",
+                AccentHex = AccentHex,
                 IsInstalled = false
             };
         }
@@ -341,7 +344,7 @@ public sealed class CodexUsageProvider : ICliUsageProvider
             CliId = CliId,
             DisplayName = "Codex CLI",
             PlanBadge = "Codex",
-            AccentHex = "#10B981",
+            AccentHex = AccentHex,
             IsInstalled = true,
             IsSuccess = false,
             ErrorMessage = File.Exists(AuthPath)
@@ -396,7 +399,7 @@ public sealed class CodexUsageProvider : ICliUsageProvider
                 CliId = CliId,
                 DisplayName = "Codex CLI",
                 PlanBadge = badge,
-                AccentHex = "#10B981",
+                AccentHex = AccentHex,
                 IsInstalled = true,
                 IsSuccess = true,
                 SourceLabel = "Live API",
@@ -490,7 +493,7 @@ public sealed class CodexUsageProvider : ICliUsageProvider
                     CliId = CliId,
                     DisplayName = "Codex CLI",
                     PlanBadge = FormatPlan(planType),
-                    AccentHex = "#10B981",
+                    AccentHex = AccentHex,
                     IsInstalled = true,
                     IsSuccess = true,
                     SourceLabel = "Local session log",
@@ -543,6 +546,7 @@ public sealed class AgyUsageProvider : ICliUsageProvider
     private CliUsageReport? _lastGood;
 
     public string CliId => "agy";
+    public string AccentHex => "#5B9BFF";
 
     public bool IsInstalled() => CliDetector.FindAgyExe() is not null;
 
@@ -555,7 +559,7 @@ public sealed class AgyUsageProvider : ICliUsageProvider
             {
                 CliId = CliId,
                 DisplayName = "Antigravity",
-                AccentHex = "#5B9BFF",
+                AccentHex = AccentHex,
                 IsInstalled = false
             };
         }
@@ -657,7 +661,7 @@ public sealed class AgyUsageProvider : ICliUsageProvider
                 CliId = CliId,
                 DisplayName = "Antigravity",
                 PlanBadge = "agy",
-                AccentHex = "#5B9BFF",
+                AccentHex = AccentHex,
                 IsInstalled = true,
                 IsSuccess = true,
                 SourceLabel = "agy usage",
@@ -683,7 +687,7 @@ public sealed class AgyUsageProvider : ICliUsageProvider
         CliId = CliId,
         DisplayName = "Antigravity",
         PlanBadge = "agy",
-        AccentHex = "#5B9BFF",
+        AccentHex = AccentHex,
         IsInstalled = true,
         IsSuccess = false,
         ErrorMessage = message,

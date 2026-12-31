@@ -43,7 +43,10 @@ Both apps show the same cards, themes and settings, and use the same `settings.j
   - Hover for details, left-click to show or hide the full widget, right-click for the menu
   - Hides for fullscreen apps, and while Start is open because Windows then raises the taskbar above other windows
 - **Rename or hide CLIs**: give each CLI your own name, or hide it, in Settings; applies to the cards, compact strip, Windows taskbar panel, and tray or menu bar tooltip
-- **System tray icon** (Windows) / **menu bar icon** (macOS) & right-click context menu (Settings & Themes, Theme switcher, Refresh, Pin Mode, Auto-Refresh Interval, Start with Windows / Start at Login, Reset Position, Exit)
+- **Sessions** (Windows): a second tab lists your saved Claude Code, Codex and Antigravity sessions, newest first, by their saved titles, and resumes one in its own folder with a click
+  - Choose the terminal in Settings: `Default`, `Windows Terminal`, `PowerShell` or `Command Prompt`
+  - Reads the CLIs' own files only while the tab is open, never changes them and never sends session text anywhere: `~/.claude/projects`, `~/.codex/state_*.sqlite`, `~/.codex/thread_history_*.sqlite`, `~/.codex/session_index.jsonl` and `~/.gemini/antigravity-cli/conversation_summaries.db`
+- **System tray icon** (Windows) / **menu bar icon** (macOS) & right-click context menu (Settings & Themes, Theme switcher, Refresh, Sessions on Windows, Pin Mode, Auto-Refresh Interval, Start with Windows / Start at Login, Reset Position, Exit)
 - Hover any progress bar for exact percentages and local reset timestamps
 
 ## Windows
@@ -142,7 +145,7 @@ The package has two targets: `CliUsageCore` (models, themes, settings, CLI detec
 
 ## Configuration
 
-Settings (theme, layout, window position, pin mode, display mode, refresh interval, and CLI names and visibility) are saved automatically to:
+Settings (theme, layout, window position, pin mode, display mode, refresh interval, terminal on Windows, and CLI names and visibility) are saved automatically to:
 
 ```text
 Windows:  %LOCALAPPDATA%\CliUsageWidget\settings.json

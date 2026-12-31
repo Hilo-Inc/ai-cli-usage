@@ -1,0 +1,71 @@
+<UserControl x:Class="CliUsageWidget.SessionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <!-- The standard scroll bar is wide and light, which stands out on the widget's dark surface -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="8"/>
+            <Setter Property="MinWidth" Value="8"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb MinHeight="24">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border Background="Transparent">
+                                                    <Border Width="4" CornerRadius="2" HorizontalAlignment="Right"
+                                                            Background="{DynamicResource ThemeIconFg}" Opacity="0.45"/>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <WrapPanel x:Name="FilterHost" Margin="0,0,0,4"/>
+
+        <TextBlock x:Name="MessageText"
+                   FontSize="11.5"
+                   Margin="2,14,2,14"
+                   HorizontalAlignment="Center"
+                   Visibility="Collapsed"/>
+
+        <ScrollViewer x:Name="Scroller"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      Focusable="False">
+            <StackPanel>
+                <StackPanel x:Name="RowsHost"/>
+                <Button x:Name="ShowMoreBtn"
+                        Content="Show more"
+                        FontSize="10.5"
+                        Padding="10,3"
+                        HorizontalAlignment="Center"
+                        Visibility="Collapsed"
+                        Click="ShowMoreBtn_Click"/>
+            </StackPanel>
+        </ScrollViewer>
+
+        <TextBlock x:Name="WarningText"
+                   FontSize="10.5"
+                   Margin="2,6,2,0"
+                   TextWrapping="Wrap"
+                   Visibility="Collapsed"/>
+    </StackPanel>
+</UserControl>
