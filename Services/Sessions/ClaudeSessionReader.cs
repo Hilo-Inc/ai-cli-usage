@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using static CliUsageWidget.Services.Sessions.SessionJson;
 
 namespace CliUsageWidget.Services.Sessions;
 
@@ -153,7 +154,7 @@ public sealed class ClaudeSessionReader(
             !message.TryGetProperty("content", out var content)) return null;
 
         var parts = content.ValueKind == JsonValueKind.Array
-            ? content.EnumerateArray().Where(p => Text(p, "type") == "text").Select(p => Text(p, "text"))
+            ? TextParts(content)
             : [content.GetString()];
         var typed = parts.Where(IsTyped).ToList();
         return typed.Count == 0 ? null : string.Join('\n', typed);
@@ -167,9 +168,4 @@ public sealed class ClaudeSessionReader(
 
     private static bool IsTrue(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
-
-    private static string? Text(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
 }
