@@ -51,14 +51,20 @@
                     <Border x:Name="BrandBar3" Width="14" Height="2.5" CornerRadius="1.2" Background="#5B9BFF" HorizontalAlignment="Left"/>
                 </StackPanel>
 
-                <!-- Title -->
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock x:Name="HeaderTitleText"
-                               Text="CLI Usage"
-                               FontFamily="Segoe UI Variable Display, Segoe UI"
-                               FontSize="13.5"
-                               FontWeight="SemiBold"
-                               Foreground="#F8FAFC"/>
+                <!-- View tabs -->
+                <StackPanel Grid.Column="1"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
+                            Margin="-5,0,0,0">
+                    <Button x:Name="UsageTab"
+                            Style="{StaticResource HeaderTabButton}"
+                            Content="Usage"
+                            Click="UsageTab_Click"/>
+                    <Button x:Name="SessionsTab"
+                            Style="{StaticResource HeaderTabButton}"
+                            Content="Sessions"
+                            Click="SessionsTab_Click"/>
                 </StackPanel>
 
                 <!-- Action Buttons -->
@@ -114,6 +120,10 @@
 
             <!-- Main Provider Cards Container -->
             <StackPanel x:Name="CardsHost"/>
+
+            <!-- Saved sessions, in place of the cards or strip -->
+            <Border x:Name="SessionsHost"
+                    Visibility="Collapsed"/>
 
             <!-- In-Widget Settings Panel -->
             <StackPanel x:Name="SettingsPanel"

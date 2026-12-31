@@ -24,7 +24,7 @@ internal static class UiThread
             {
                 // Stand-ins for App.xaml: creating the real App could wake a running copy of the widget
                 var resources = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }.Resources;
-                foreach (var key in new[] { "PillToggleButton", "HeaderIconButton", "SettingsOptionButton" })
+                foreach (var key in new[] { "PillToggleButton", "HeaderIconButton", "HeaderTabButton", "SettingsOptionButton" })
                 {
                     resources[key] = new Style(typeof(System.Windows.Controls.Button));
                 }
