@@ -10,7 +10,7 @@
 
 <p align="center">
   <b>Download:</b>
-  <a href="https://github.com/Hilo-Inc/ai-cli-usage/releases/download/v1.1.1/CliUsageWidget.exe">Windows 11 (.exe)</a> ·
+  <a href="https://github.com/Hilo-Inc/ai-cli-usage/releases/download/v1.2.0/CliUsageWidget.exe">Windows 11 (.exe)</a> ·
   <a href="https://github.com/Hilo-Inc/ai-cli-usage/releases/download/v1.2.0/CliUsageWidget-1.2.0-macos-universal.zip">macOS 13+ (.zip)</a>
 </p>
 
