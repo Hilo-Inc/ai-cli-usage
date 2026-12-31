@@ -207,6 +207,7 @@ private struct OptionPill: View {
     let theme: WidgetTheme
     var tip: String?
     var disabled = false
+    var minWidth: CGFloat?
     let action: () -> Void
 
     @State private var hovering = false
@@ -217,6 +218,7 @@ private struct OptionPill: View {
                 .font(.system(size: 10.5, weight: isActive ? .semibold : .medium))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3.5)
+                .frame(minWidth: minWidth)
                 .contentShape(Rectangle())
         }
         .buttonStyle(SurfaceButtonStyle(
@@ -281,16 +283,16 @@ private struct CardsView: View {
                         .foregroundColor(Color(hex: theme.mutedText))
                         .frame(maxWidth: .infinity)
                 }
-            } else if store.reports.isEmpty {
+            } else if store.visibleReports.isEmpty {
                 CardSurface(theme: theme, insets: EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14)) {
-                    Text("No supported AI CLIs detected (claude, codex, agy).")
+                    Text(store.emptyMessage)
                         .font(.system(size: 11.5))
                         .foregroundColor(Color(hex: theme.mutedText))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
-                ForEach(store.reports) { report in
-                    CliCard(report: report, theme: theme,
+                ForEach(store.visibleReports) { report in
+                    CliCard(report: report, name: store.fullName(report), theme: theme,
                             showUsed: store.settings.showUsedInsteadOfRemaining, now: store.now)
                 }
             }
@@ -300,6 +302,7 @@ private struct CardsView: View {
 
 private struct CliCard: View {
     let report: CliUsageReport
+    let name: String
     let theme: WidgetTheme
     let showUsed: Bool
     let now: Date
@@ -311,9 +314,10 @@ private struct CliCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 0) {
                     Circle().fill(accent).frame(width: 7.5, height: 7.5).padding(.trailing, 7)
-                    Text(report.displayName)
+                    Text(name)
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundColor(Color(hex: theme.title))
+                        .lineLimit(1)
                     if !report.planBadge.isEmpty {
                         Text(report.planBadge)
                             .font(.system(size: 10, weight: .semibold))
@@ -441,15 +445,17 @@ private struct CompactStripView: View {
         let theme = store.theme
         let showUsed = store.settings.showUsedInsteadOfRemaining
 
-        if store.reports.isEmpty {
-            Text(store.hasLoaded ? "No supported AI CLIs detected." : "Checking installed CLIs…")
+        if store.visibleReports.isEmpty {
+            Text(store.hasLoaded ? store.emptyMessage : "Checking installed CLIs…")
+                .fixedSize(horizontal: false, vertical: true)
                 .font(.system(size: 11))
                 .foregroundColor(Color(hex: theme.mutedText))
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             FlowLayout(spacing: 6, lineSpacing: 4) {
-                ForEach(store.reports) { report in
-                    CompactChip(report: report, theme: theme, showUsed: showUsed)
+                ForEach(store.visibleReports) { report in
+                    CompactChip(report: report, fullName: store.fullName(report), shortName: store.shortName(report),
+                                theme: theme, showUsed: showUsed)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -459,6 +465,8 @@ private struct CompactStripView: View {
 
 private struct CompactChip: View {
     let report: CliUsageReport
+    let fullName: String
+    let shortName: String
     let theme: WidgetTheme
     let showUsed: Bool
 
@@ -468,10 +476,10 @@ private struct CompactChip: View {
         guard report.isSuccess,
               let worst5h = report.groups.map(\.fiveHour).min(by: { $0.remainingPercent < $1.remainingPercent }),
               let worstWeek = report.groups.map(\.weekly).min(by: { $0.remainingPercent < $1.remainingPercent }) else {
-            return ("err", "\(report.displayName): \(report.errorMessage ?? "Error")")
+            return ("err", "\(fullName): \(report.errorMessage ?? "Error")")
         }
 
-        var lines = ["\(report.displayName) (\(showUsed ? "% used" : "% left"))"]
+        var lines = ["\(fullName) (\(showUsed ? "% used" : "% left"))"]
         for group in report.groups {
             let prefix = (group.groupName?.isEmpty ?? true) ? "" : "\(group.groupName!): "
             lines.append("\(prefix)5h \(Fmt.oneDecimal(value(group.fiveHour)))% · Weekly \(Fmt.oneDecimal(value(group.weekly)))%")
@@ -483,7 +491,7 @@ private struct CompactChip: View {
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         HStack(spacing: 0) {
             Circle().fill(Color(hex: report.accentHex)).frame(width: 6, height: 6).padding(.trailing, 5)
-            Text(report.shortName + " ")
+            Text(shortName + " ")
                 .font(.system(size: 11))
                 .foregroundColor(Color(hex: theme.secondaryText))
             Text(summary.text)
@@ -565,7 +573,22 @@ private struct SettingsPanelView: View {
                         }
                     }
 
-                    Rectangle().fill(Color(hex: theme.divider)).frame(height: 1).padding(.top, 5).padding(.bottom, 1)
+                    SettingsDivider(theme: theme)
+
+                    ForEach(store.reports) { report in
+                        let isVisible = settings.isVisible(report.cliId)
+                        PrefRow(label: report.shortName, theme: theme) {
+                            LabelField(cliId: report.cliId, initial: settings.label(for: report.cliId) ?? "",
+                                       theme: theme, tip: "Your own name for \(report.displayName). Leave empty for the default.") {
+                                store.setLabel($0, for: report.cliId)
+                            }
+                            OptionPill(title: isVisible ? "Visible" : "Hidden", isActive: isVisible, theme: theme,
+                                       tip: isVisible ? "Hide \(report.shortName)" : "Show \(report.shortName)",
+                                       minWidth: 58) { store.toggleVisible(report.cliId) }
+                        }
+                    }
+
+                    if !store.reports.isEmpty { SettingsDivider(theme: theme) }
 
                     HStack {
                         OptionPill(title: "Start at Login: \(store.autoStartEnabled ? "On" : "Off")",
@@ -579,6 +602,57 @@ private struct SettingsPanelView: View {
                 }
             }
         }
+    }
+}
+
+private struct SettingsDivider: View {
+    let theme: WidgetTheme
+
+    var body: some View {
+        Rectangle().fill(Color(hex: theme.divider)).frame(height: 1).padding(.top, 5).padding(.bottom, 1)
+    }
+}
+
+/// Renames a CLI everywhere while typing. Empty means the default name.
+private struct LabelField: View {
+    static let maxLength = 20
+
+    let cliId: String
+    let theme: WidgetTheme
+    let tip: String
+    let onChange: (String) -> Void
+
+    // Held locally so that trimming the saved value does not eat spaces as they are typed.
+    @State private var text: String
+
+    init(cliId: String, initial: String, theme: WidgetTheme, tip: String, onChange: @escaping (String) -> Void) {
+        self.cliId = cliId
+        self.theme = theme
+        self.tip = tip
+        self.onChange = onChange
+        _text = State(initialValue: initial)
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        TextField("", text: $text, prompt: Text("Custom name").foregroundColor(Color(hex: theme.mutedText)))
+            .textFieldStyle(.plain)
+            .font(.system(size: 10.5))
+            .foregroundColor(Color(hex: theme.primaryText))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3.5)
+            .frame(width: 130)
+            .background(shape.fill(Color(hex: theme.chipBg)))
+            .overlay(shape.strokeBorder(Color(hex: theme.chipBorder), lineWidth: 1))
+            .accessibilityLabel("Name for \(cliId)")
+            .onChange(of: text) { value in
+                if value.count > Self.maxLength {
+                    text = String(value.prefix(Self.maxLength))
+                } else {
+                    onChange(value)
+                }
+            }
+            .tip(tip, theme: theme)
     }
 }
 

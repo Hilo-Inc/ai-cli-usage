@@ -150,11 +150,14 @@ public struct PanelGauge: Equatable, Sendable {
     }
 
     public static func from(_ report: CliUsageReport, tracker: BurnRateTracker, refreshStartedAt: Date,
-                            now: Date, showUsed: Bool = false) -> PanelGauge {
+                            now: Date, showUsed: Bool = false, label: String? = nil) -> PanelGauge {
+        let shortName = label ?? report.shortName
+        let fullName = label ?? report.displayName
+
         guard report.isSuccess else {
-            return PanelGauge(cliId: report.cliId, shortName: report.shortName, accentHex: report.accentHex,
+            return PanelGauge(cliId: report.cliId, shortName: shortName, accentHex: report.accentHex,
                               sessionLeft: nil, weeklyLeft: nil,
-                              tooltip: "\(report.displayName): \(report.errorMessage ?? "Unable to fetch usage")")
+                              tooltip: "\(fullName): \(report.errorMessage ?? "Unable to fetch usage")")
         }
 
         // The pool that runs out first before its reset, otherwise the one with the least session left.
@@ -168,10 +171,11 @@ public struct PanelGauge: Equatable, Sendable {
         let weekly = report.groups.filter(\.weekly.isKnown).map(\.weekly.remainingPercent).min()
 
         return PanelGauge(
-            cliId: report.cliId, shortName: report.shortName, accentHex: report.accentHex,
+            cliId: report.cliId, shortName: shortName, accentHex: report.accentHex,
             sessionLeft: chosen?.pool.fiveHour.remainingPercent, burn: chosen?.burn ?? BurnReading(),
             weeklyLeft: weekly, isStale: report.updatedAt < refreshStartedAt,
-            tooltip: buildTooltip(report, tracker: tracker, now: now, showUsed: showUsed), showUsed: showUsed)
+            tooltip: buildTooltip(report, title: fullName, tracker: tracker, now: now, showUsed: showUsed),
+            showUsed: showUsed)
     }
 
     /// The CLI closest to running out, for when only one fits.
@@ -190,7 +194,8 @@ public struct PanelGauge: Equatable, Sendable {
         burn.level == .willRunOut ? (burn.timeToEmpty ?? .greatestFiniteMagnitude) : .greatestFiniteMagnitude
     }
 
-    private static func buildTooltip(_ report: CliUsageReport, tracker: BurnRateTracker, now: Date, showUsed: Bool) -> String {
+    private static func buildTooltip(_ report: CliUsageReport, title: String, tracker: BurnRateTracker,
+                                     now: Date, showUsed: Bool) -> String {
         func describe(_ label: String, _ window: QuotaWindow) -> String {
             guard window.isKnown else { return "\(label): no data" }
             let amount = showUsed ? "\(Fmt.oneDecimal(window.usedPercent))% used"
@@ -198,7 +203,7 @@ public struct PanelGauge: Equatable, Sendable {
             return "\(label): \(amount) · \(window.resetLocalTime(now: now))"
         }
 
-        var lines = [report.displayName]
+        var lines = [title]
         for group in report.groups {
             if let name = group.groupName, !name.trimmingCharacters(in: .whitespaces).isEmpty {
                 lines += ["", name]

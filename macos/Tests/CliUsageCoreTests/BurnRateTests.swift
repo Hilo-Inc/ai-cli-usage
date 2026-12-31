@@ -149,6 +149,13 @@ final class PanelGaugeTests: XCTestCase {
         XCTAssertEqual(gauge(pool(80)).shortName, "agy")
     }
 
+    func testCustomLabelReplacesNameAndTooltipTitle() {
+        let result = PanelGauge.from(report(now, [pool(80)]), tracker: BurnRateTracker(),
+                                     refreshStartedAt: now, now: now, label: "Home")
+        XCTAssertEqual(result.shortName, "Home")
+        XCTAssertTrue(result.tooltip.hasPrefix("Home\n"))
+    }
+
     func testFailedReportIsNilWithError() {
         let failed = CliUsageReport(cliId: "claude", displayName: "Claude Code", accentHex: "#E08256",
                                     isInstalled: true, errorMessage: "Token expired")
@@ -233,5 +240,45 @@ final class PanelGaugeTests: XCTestCase {
         let settings = try JSONDecoder().decode(WidgetSettings.self, from: Data(#"{ "IsCollapsed": true }"#.utf8))
         XCTAssertTrue(settings.isCollapsed)
         XCTAssertFalse(settings.showTaskbarPanel)
+        XCTAssertTrue(settings.isVisible("claude"))
+        XCTAssertNil(settings.label(for: "claude"))
+    }
+
+    func testLabelsAndVisibilitySurviveSaving() throws {
+        var settings = WidgetSettings()
+        settings.setLabel(" Work ", for: "claude")
+        settings.setVisible(false, for: "codex")
+
+        let data = try JSONEncoder().encode(settings)
+        let raw = String(decoding: data, as: UTF8.self)
+        XCTAssertTrue(raw.contains(#""CliLabels":{"claude":"Work"}"#), raw)
+        XCTAssertTrue(raw.contains(#""HiddenClis":["codex"]"#), raw)
+
+        let loaded = try JSONDecoder().decode(WidgetSettings.self, from: data)
+        XCTAssertEqual(loaded.label(for: "claude"), "Work")
+        XCTAssertFalse(loaded.isVisible("codex"))
+        XCTAssertTrue(loaded.isVisible("claude"))
+    }
+
+    func testNullLabelsAndVisibilityMeanDefaults() throws {
+        let settings = try JSONDecoder().decode(
+            WidgetSettings.self, from: Data(#"{ "CliLabels": null, "HiddenClis": null }"#.utf8))
+        XCTAssertNil(settings.label(for: "claude"))
+        XCTAssertTrue(settings.isVisible("claude"))
+    }
+
+    func testBlankLabelRestoresDefault() {
+        var settings = WidgetSettings()
+        settings.setLabel("Work", for: "claude")
+        settings.setLabel("  ", for: "claude")
+        XCTAssertNil(settings.label(for: "claude"))
+    }
+
+    func testHiddenTwiceShowsAgainAtOnce() {
+        var settings = WidgetSettings()
+        settings.setVisible(false, for: "codex")
+        settings.setVisible(false, for: "codex")
+        settings.setVisible(true, for: "codex")
+        XCTAssertTrue(settings.isVisible("codex"))
     }
 }

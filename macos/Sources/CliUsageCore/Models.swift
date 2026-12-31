@@ -112,6 +112,7 @@ public struct CliUsageReport: Equatable, Sendable, Identifiable {
         self.groups = groups
     }
 
+    /// The default name where space is short.
     public var shortName: String {
         switch cliId {
         case "claude": return "Claude"

@@ -45,7 +45,7 @@ Both apps show the same cards, themes and settings, and use the same `settings.j
 - **Menu bar panel** (macOS): the same gauges, arrows and colors in the menu bar, chosen with the `Menu Bar` layout
   - Hover for details, click to show or hide the full widget, right-click (or Control-click) for the menu
   - Text follows the menu bar's light or dark appearance; when the menu bar is short of room the names become colored dots, then only the CLI closest to running out is shown, then the plain icon
-- **Rename or hide CLIs** (Windows): give each CLI your own name, or hide it, in Settings; applies to the cards, compact strip, taskbar panel and tray tooltip
+- **Rename or hide CLIs**: give each CLI your own name, or hide it, in Settings; applies to the cards, compact strip, taskbar or menu bar panel, and tray or menu bar tooltip
 - **System tray icon** (Windows) / **menu bar icon** (macOS) & right-click context menu (Settings & Themes, Theme switcher, Refresh, Pin Mode, Auto-Refresh Interval, Start with Windows / Start at Login, Reset Position, Exit)
 - Hover any progress bar for exact percentages and local reset timestamps
 
@@ -139,13 +139,13 @@ swift run CliUsageWidget                    # run without bundling (Start at Log
 swift run CliUsageWidget --snapshot out.png # render the widget to a PNG with sample data
 ```
 
-`--snapshot` also accepts `--view cards|compact|settings|menubar`, `--theme <id>`, `--used`, and `--live` (query the installed CLIs instead of using sample data). For `--view menubar`, `--density 0|1|2` picks the names, dots or most-urgent-only form and `--light-bar` draws it on a light menu bar.
+`--snapshot` also accepts `--view cards|compact|settings|menubar`, `--theme <id>`, `--used`, and `--live` (query the installed CLIs instead of using sample data). For `--view menubar`, `--density 0|1|2` picks the names, dots or most-urgent-only form and `--light-bar` draws it on a light menu bar. `--rename <cli>=<name>` and `--hide <cli>` preview custom names and hidden CLIs.
 
 The package has two targets: `CliUsageCore` (models, themes, settings, CLI detection, usage providers and the burn-rate and gauge calculations, with no UI dependencies) and `CliUsageWidget` (the AppKit panel, SwiftUI views and menu bar item).
 
 ## Configuration
 
-Settings (theme, layout, window position, pin mode, display mode, refresh interval, and on Windows CLI names and visibility) are saved automatically to:
+Settings (theme, layout, window position, pin mode, display mode, refresh interval, and CLI names and visibility) are saved automatically to:
 
 ```text
 Windows:  %LOCALAPPDATA%\CliUsageWidget\settings.json

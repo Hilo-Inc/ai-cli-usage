@@ -288,6 +288,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.showUsedInsteadOfRemaining = request.showUsed
 
         settings.showTaskbarPanel = request.view == "menubar"
+        for (cliId, name) in request.renames { settings.setLabel(name, for: cliId) }
+        for cliId in request.hidden { settings.setVisible(false, for: cliId) }
 
         store = WidgetStore(settings: settings, persists: false)
         store.isSettingsOpen = request.view == "settings"
@@ -324,6 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 /// renders the widget to a PNG without showing it, for checking layout and themes.
 /// Sample data is used unless `--live` is passed, which queries the installed CLIs.
 /// For `--view menubar`, `--density 0|1|2` picks the form and `--light-bar` a light menu bar.
+/// `--rename <cli>=<name>` and `--hide <cli>` (both repeatable) preview custom names and hidden CLIs.
 struct SnapshotRequest {
     let path: String
     var view = "cards"
@@ -332,6 +335,8 @@ struct SnapshotRequest {
     var live = false
     var density = 0
     var lightBar = false
+    var renames: [(String, String)] = []
+    var hidden: [String] = []
 
     init?(arguments: [String]) {
         guard let flag = arguments.firstIndex(of: "--snapshot"), flag + 1 < arguments.count else { return nil }
@@ -346,5 +351,12 @@ struct SnapshotRequest {
         live = arguments.contains("--live")
         density = value(after: "--density").flatMap(Int.init) ?? 0
         lightBar = arguments.contains("--light-bar")
+        for (index, argument) in arguments.enumerated() where index + 1 < arguments.count {
+            let next = arguments[index + 1]
+            if argument == "--hide" { hidden.append(next) }
+            if argument == "--rename", let split = next.firstIndex(of: "=") {
+                renames.append((String(next[..<split]), String(next[next.index(after: split)...])))
+            }
+        }
     }
 }

@@ -111,13 +111,23 @@ final class WidgetStore: ObservableObject {
         now = Date()
     }
 
-    /// What the menu bar panel shows for each installed CLI.
+    /// What the menu bar panel shows for each CLI the user has not hidden.
     func gauges(now: Date = Date()) -> [PanelGauge] {
-        reports.map {
+        visibleReports.map {
             PanelGauge.from($0, tracker: burnRates, refreshStartedAt: lastRefreshStartedAt, now: now,
-                            showUsed: settings.showUsedInsteadOfRemaining)
+                            showUsed: settings.showUsedInsteadOfRemaining, label: settings.label(for: $0.cliId))
         }
     }
+
+    // MARK: Names & visibility
+
+    var visibleReports: [CliUsageReport] { reports.filter { settings.isVisible($0.cliId) } }
+
+    func fullName(_ report: CliUsageReport) -> String { settings.label(for: report.cliId) ?? report.displayName }
+    func shortName(_ report: CliUsageReport) -> String { settings.label(for: report.cliId) ?? report.shortName }
+
+    func setLabel(_ label: String, for cliId: String) { settings.setLabel(label, for: cliId) }
+    func toggleVisible(_ cliId: String) { settings.setVisible(!settings.isVisible(cliId), for: cliId) }
 
     // MARK: Actions
 
@@ -171,6 +181,11 @@ final class WidgetStore: ObservableObject {
 
     // MARK: Derived text
 
+    var emptyMessage: String {
+        reports.isEmpty ? "No supported AI CLIs detected (claude, codex, agy)."
+                        : "All CLIs are hidden. Show one again in Settings (⚙)."
+    }
+
     var footerText: String {
         if isRefreshing { return "Refreshing usage…" }
         let minutes = max(1, settings.refreshIntervalSeconds / 60)
@@ -181,9 +196,9 @@ final class WidgetStore: ObservableObject {
     }
 
     var menuBarSummary: String {
-        let parts = reports.compactMap { report -> String? in
+        let parts = visibleReports.compactMap { report -> String? in
             guard report.isSuccess, let group = report.groups.first else { return nil }
-            return "\(report.shortName) \(Fmt.whole(group.fiveHour.remainingPercent))%/\(Fmt.whole(group.weekly.remainingPercent))%"
+            return "\(shortName(report)) \(Fmt.whole(group.fiveHour.remainingPercent))%/\(Fmt.whole(group.weekly.remainingPercent))%"
         }
         return parts.isEmpty ? "CLI Usage Widget" : parts.joined(separator: " · ")
     }
